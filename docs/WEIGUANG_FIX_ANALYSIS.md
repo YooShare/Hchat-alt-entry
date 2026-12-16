@@ -108,3 +108,82 @@
 - 8.0.81（3240）真机日志：RV 宿主 `预调 checkEmptyFooter ... ConversationRecyclerView method=o1` 每次切标签 7 次（refreshFromAdapter 1 + 重试 6），`refreshers=1 owners=1`，过滤生效（全部→未读 20+ 项变 3 项）；ListView 宿主 `method=h` 同样 7 次。
 - A/B 录屏（旧包 vc2239 vs 新包 vc2240）逐帧对比：两边都只有「高亮变→列表替换」的 1-2 帧过渡，未录到「最近」页/空白闪帧（修复前也未复现）；视觉验证为阴性、无回归。
 - **附带发现（另一个 8.0.81 适配缺口）**：ListView 宿主下 Hchat 标签查询投影 `refreshers=0`、`适配器刷新 ... owners=0`，切标签只变高亮列表不变；RV 宿主正常（`refreshers=1 owners=1`）。不在本次闪屏修复范围。
+
+
+## 7. vc2246 闪屏录屏根因（ListView 重载 → 400ms 几何抑制挡住 topMargin 恢复）
+
+> 第一阶段（vc2245/2246）：修掉 0.4s 的 topMargin 裁切。之后又发现每次切未读仍有 1 帧「最近」任务栏闪屏，完整根因与最终修复见 §9。
+
+环境：8.0.81 3240 / RecyclerView 实验关（ConversationListView）/ 标签分组启用。
+
+### 录屏证据（vc2245：有 reload、有旧 suppression）
+
+- `tabswitch_lv_2245.mp4`：10s，30fps 抽 293 帧，序列 全部→未读→全部→未读（t≈1.93/4.13/6.2s）。
+- 逐帧聚类（61x136 灰度、相邻帧 mean abs diff > 0.8）：
+  - f58 起切未读；f60 正确未读（2 条：南京日报、京东白条）
+  - **f61–f71（11 帧 ≈0.37s）列表被上移：南京日报只剩半条/消失，只剩京东白条**（f61 顶部裁切明显）
+  - f72 恢复正确；第二次切未读 f189–f199 同样 11 帧残缺 → f200 恢复。
+- 同期日志：`首页列表顺序: 364a58c89019@0/f0,d7274b80465f@0/f0`（2 条）连续不变 → 数据没变；`几何调整被抑制: current=0 desired=146` 在 13:37:13.27–13:37:13.60 反复出现，恰恰覆盖残缺窗口。
+
+### 根因（代码级）
+
+- `ConversationTabsRuntime.select()` 设 `suppressGeometryUntil = now + GEOMETRY_SUPPRESS_MS (400ms)`（来自 12-03 `62dbdec`「切换标签后 400ms 内抑制列表几何重排，避免首页下移回弹」）。
+- 上一轮加的 ListView reload（event=5）之后，ListView 的 `topMargin` 被原生重置为 0（正确值 = 标签栏高度 146）。
+- `updateGeometry()` 在 OnPreDrawListener 里：`desired(146) != current(0)`，但 `suppressGeometry` 为 true → 只打日志、不写 topMargin；400ms 后才写 146 恢复。
+- 于是 0.4s 内列表内容整体上移 146px，被标签条盖住顶部：「南京日报」被裁/消失 → 视觉闪屏。不是数据/过滤问题（rows 日志始终 2 条）。
+
+### 修复（vc2246）
+
+- `select()` 先判断 `listViewHost = hasListViewHost()`：
+  - ListView：`suppressGeometryUntil = 0L`（不设 400ms suppression），下一帧 preDraw 立即重套 topMargin=146。
+  - RV：保持 400ms suppression 原行为。
+- 录屏验证 vc2246（287 帧）：f59–60 仅 1 帧过渡；f61–85 未读正确；**没有 vc2245 的 11 帧残缺态**；第二次切未读 f188–195 为「高亮已变、列表还旧」8 帧（0.27s）→ f196 正确（无裁切）。
+- 第二段录屏（309 帧）：全部→群聊→全部→私聊→全部，各段一直稳定到下次点击；群聊=陈(262@chatroom) 1 条、私聊正常。日志不再出现 `几何调整被抑制`（ListView）。
+- 说明：上轮按微光 `dbfcc6b` 加的 2200ms 窗口 + h()/o1() 预调仍在（防 footer 高度跳帧）；本次观测到的闪屏根因是 400ms suppression 与 ListView reload 的冲突，不是 footer。
+
+## 8. 未灰度 RecyclerView 的 ListView 宿主标签过滤（vc2244–2246）
+
+- 旧现象：8.0.81 关实验 → ConversationListView；切标签只变高亮列表不变。日志 `首页投影刷新: refreshers=0`、`适配器刷新: adapter=android.widget.HeaderViewListAdapter updates=2 owners=0`，无 `首页列表顺序`。
+- 根因：Hchat 现有「modern」page/visible 投影依赖刷新对象；ListView 启动路径没有捕获 refresher（RV 宿主正常）。另 Hchat 的 `ConversationGroupStorageLocator.captureByConstructor` 在 8.0.81 上把 `com.tencent.mm.storage.m4`（继承 hq.a）误当 ConversationStorage；正确是 `com.tencent.mm.storage.n4`（继承 el5.a1）。
+- 试过并已移除：hook `ym5.d0/b0/md3.l` 的 `C/f` 改 SQL（微光路线）→ 会误伤 `SELECT rowid,* FROM rconversation WHERE username=?` 单会话查询，导致标题变「微信(135)」等；reload 之后 Hchat 原有 modern visible 投影本身即可过滤 → 不需要 SQL 改写。顺带修了 `ConversationTabFilter.query()` tail 截断 bug：无 ORDER/LIMIT 时 `top.lastOrNull().end` 落在顶层 AND，丢 parentRef 条件；改 `statementEnd(sql)`。
+- 修复：ListView 宿主切标签时
+  1. `ConversationGroupStorageLocator.resolve(ctx)` 得到 `com.tencent.mm.storage.n4`（日志`ListView 标签 storage 已定位`）；
+  2. `reloadListViewConversationList()` 沿父类找 `(int, isInstance, void)` 方法 → `el5.a1.b`，`invoke(5, storage, "")`；
+  3. 之后 modern page 投影 refreshers=1，`首页列表顺序` 按 filter visible 过滤。
+- 验证（vc2244/2245 ListView）：全部→未读 2 条；未读→群聊（262@chatroom 1 条）；私聊 10 条；公众号 4 条（含 weixin/微信团队）；回全部恢复完整列表；未读下点开一条再返回保持筛选。
+
+## 9. vc2253–vc2262：「最近」任务栏 1 帧闪屏 → 滚动锚点根因（最终修复）
+
+vc2246 去掉 ListView 的 400ms 几何抑制后，0.4s 的裁切消失；但录屏逐帧发现每次切「未读」仍有 **1 帧「最近 / 搜索小程序」页**（vc2247/2253b/2254cold/2255 的最近模板 min-dist = 0.0/3.93/3.93/4.35；vc2245 为 13.99，无此帧）。
+
+### 定位过程（关键证据）
+
+- vc2257/2258 探针：hook AppBrandDesktopView / AppBrandDesktopContainerView 的构造器 + 全部方法 → 只在启动时构造，切换未读时无构造、无方法调用 → 不是它。
+- 手动下拉复现同一页，dumpsys activity top 的 View Hierarchy（页面显示时）看到：ConversationListView 的 child[0] 是 com.tencent.mm.plugin.taskbar.ui.TaskBarContainer（0,0-1220,2517），页面就是 **TaskBar（任务栏）**；正常态它是 0,-2254-1220,263（几乎全在视口上方，被滚掉）。任务栏**不是 visibility 切换**（View.setVisibility 探针没有触发），是列表滚动露出来的。
+- vc2260 在 preDraw 打「列表滚动 first/c0@top/scrollY」：16:24:10.773 切未读；.849 首页投影刷新；.881 未读 3 条；**.902 c0=TaskBarContainer@-2254 → @-830**（上移 1424px，露出任务栏）；**.938 回到 -2254**（约 36ms 后自己恢复）；.985 才套 margin。
+- 正常态 dump：TaskBarContainer top=-2254、底部 263；后接 3 个未读会话行（263-923）和 fill footer 到 2569。数据从 26 条缩到 3 条时 ListView 的滚动 anchor 被临时校正到 -830（露出任务栏），随后恢复 → 中间这 1–2 帧就是闪屏。
+
+### 根因
+
+切标签 → modern 投影刷新把数据集从 26 条过滤到 3 条 → ListView 的滚动位置/锚点在这次缩短中临时被挪到 -830（任务栏露出）→ 约 36ms 后回到 -2254。不是数据错误，是滚动锚点的瞬态。
+
+### 修复（vc2262）
+
+- Host.scrollAnchorTop：稳定态（非切换窗口）记录 list.getChildAt(0).top（TaskBarContainer 时为 -2254）。
+- 切换窗口（tabSwitchFooterUntil 2200ms）内，若 top > scrollAnchorTop（朝任务栏方向偏移）：
+  1. list.setSelectionFromTop(0, scrollAnchorTop) 把锚点拉回；
+  2. updateGeometry 直接 return false（OnPreDrawListener 取消这一帧的绘制），下一帧布局已恢复再画。
+- 关键日志：几何: 滚动回锚 anchor=-2254 top=-830（每次切未读触发 1 次）。
+- 注意：ListView 不设 400ms suppression（§7），RV 宿主保持原行为。
+
+### 验证（vc2262 清理后 vc2263，15 秒冷启动 + 7 次快切）
+
+- vc2260（修复前）：7 次切换中 4 次切未读出现 TaskBarContainer@-830 → 录屏有「最近」帧。
+- vc2262：滚动回锚 4 次；录屏 355 帧，最近模板 **min-dist = 14.87**（无最近帧），只有 7 个大跳变（正常切换），状态段 = 全部/未读 交替 + 1–3 帧高亮过渡；无残缺/任务栏帧。
+- 过滤仍正常（未读 3 条；切换后列表按标签刷新）。
+
+### 补充（vc2264）：多标签快切暴露 anchor 死循环 → 容差 + anchor 跟随
+
+- 用户手动快切（含 群聊/私聊/公众号）时日志出现 `滚动回锚 anchor=-2464 top=-2403` 158 次循环：数据变化后可达 max scroll 变了（-2464 已不可达，被 clamp 在 -2403），旧 anchor 永远满足 top > anchor → 每次 preDraw 都 setSelectionFromTop 却回不去。
+- 修：加 `SCROLL_ANCHOR_TOLERANCE = 300`，且在非异常时 `host.scrollAnchorTop = top` 持续跟随（只把「朝任务栏露出方向偏移 >300」当异常才回锚）。
+- 验证 vc2264：11 次多标签快切（未读↔群聊↔私聊↔全部），`滚动回锚` 仅 4 次（top -830/-830/-390/-830），无循环；录屏 439 帧 min-dist 13.44，无「最近」帧；过滤正常。

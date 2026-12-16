@@ -64,10 +64,12 @@ internal class ConversationTabFilter(val tab: ConversationTab) {
         val from = top.indexOfFirst { it.word == "FROM" }
         val qualifier = fromQualifier(sql, top, from) ?: return sql
         val where = top.firstOrNull { it.word == "WHERE" && it.start > top[from].end }
+        // 8.0.81 的增量查询 WHERE 只有括号表达式 + 顶层 AND（AND 是最后一个顶层 token），
+        // top.lastOrNull().end 会把它后面整段 parentRef 条件截掉；无 ORDER/LIMIT 时必须用 statementEnd。
         val tail = top.firstOrNull {
             it.start > (where?.end ?: top[from].end) &&
                 it.word in setOf("ORDER", "LIMIT", "GROUP", "HAVING", "OFFSET", "WINDOW")
-        }?.start ?: (top.lastOrNull()?.end ?: statementEnd(sql))
+        }?.start ?: statementEnd(sql)
         if (where != null) {
             if (tail <= where.end) return sql
             val original = sql.substring(where.end, tail).trim()

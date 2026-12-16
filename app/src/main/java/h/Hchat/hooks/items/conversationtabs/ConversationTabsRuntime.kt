@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.HorizontalScrollView
+import android.widget.ListView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -25,6 +26,7 @@ import h.Hchat.hooks.core.DexInstallScheduler
 import h.Hchat.hooks.core.FeatureContext
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.hooks.items.conversationgroup.ConversationGroupHomeProjection
+import h.Hchat.hooks.items.conversationgroup.ConversationGroupStorageLocator
 import h.Hchat.preferences.HchatStorage
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
@@ -40,6 +42,7 @@ internal object ConversationTabsRuntime {
     private const val TAG = "[Hchat:ConversationTabs]"
     private const val ROOT_TAG = "hchat:conversation-tabs-root"
     private const val GEOMETRY_SUPPRESS_MS = 400L
+    private const val SCROLL_ANCHOR_TOLERANCE = 300
     /** 切标签后覆盖 Hchat 的 80ms + 350ms×5 重试链，窗口内才预调空 footer 检查。 */
     private const val TAB_SWITCH_FOOTER_WINDOW_MS = 2200L
     private const val HOST_TAG_ID = 0x48435401
@@ -76,6 +79,8 @@ internal object ConversationTabsRuntime {
     private var refreshGeneration = 0L
     private var lastConfigLogSignature: String? = null
     private var lastPublishLogSignature: String? = null
+    /** 8.0.81 的 ConversationStorage (com.tencent.mm.storage.n4)；仅 ListView 标签刷新用。 */
+    @Volatile private var listViewConversationStorage: Any? = null
 
     private data class Host(
         val root: ViewGroup,
@@ -85,6 +90,7 @@ internal object ConversationTabsRuntime {
         var list: View? = null,
         var baseTopMargin: Int? = null,
         var appliedTopMargin: Int? = null,
+        var scrollAnchorTop: Int = Int.MIN_VALUE,
         val actionBarId: Int,
         var actionBar: View? = null,
         val titleLocation: IntArray = IntArray(2),
@@ -349,6 +355,26 @@ internal object ConversationTabsRuntime {
             return true
         }
         val current = listParams.topMargin
+        // 8.0.81 ListView：顶部 TaskBarContainer（小程序「最近」页）是列表头部，正常被滚出视口
+        // （child0.top=-2254）。切标签后列表数据缩短，ListView 会把滚动锚点临时挪到 -830 →
+        // 露出任务栏 1–2 帧（vc2260 逐帧：TaskBarContainer@-830，36ms 后回 -2254）。
+        // 切换窗口内发现锚点朝任务栏方向偏移时，preDraw 里先拉回并取消当帧绘制。
+        if (list is ListView) {
+            val first = list.getChildAt(0)
+            if (first != null && first.javaClass.simpleName == "TaskBarContainer") {
+                val top = first.top
+                if (host.scrollAnchorTop == Int.MIN_VALUE) host.scrollAnchorTop = top
+                val inSwitchWindow = android.os.SystemClock.uptimeMillis() <= tabSwitchFooterUntil
+                if (inSwitchWindow && top > host.scrollAnchorTop + SCROLL_ANCHOR_TOLERANCE) {
+                    list.setSelectionFromTop(0, host.scrollAnchorTop)
+                    HLog.d("$TAG 几何: 滚动回锚 anchor=" + host.scrollAnchorTop + " top=" + top)
+                    return false
+                }
+                // 不同标签的数据量不同，可达的 max scroll/top 也不同；非异常时让 anchor 跟上当前 top，
+                // 避免 anchor 停留在不可达的旧值导致每次都判超差、setSelectionFromTop 被 clamp 死循环。
+                host.scrollAnchorTop = top
+            }
+        }
         val suppressGeometry = System.currentTimeMillis() < suppressGeometryUntil
         // 记录原生列表自身的 topMargin 作为 base，每次只在其上叠加标签栏高度；
         // 不把上一次叠加后的值当 base，避免空分类/切换分类时把列表越推越下。
@@ -517,11 +543,19 @@ internal object ConversationTabsRuntime {
 
     private fun select(id: String) {
         if (id == selectedId || config.tabs.none { it.id == id }) return
+        val listViewHost = hasListViewHost()
         // 切换标签后微信会重建/刷新会话列表，期间重复应用 topMargin 会让首页整体
-        // 下移再回弹（表现为"下拉小程序只拉一半又松开"）。短暂抑制几何调整。
-        suppressGeometryUntil = System.currentTimeMillis() + GEOMETRY_SUPPRESS_MS
+        // 下移再回弹（表现为"下拉小程序只拉一半又松开"）。RV 宿主短暂抑制几何调整。
+        if (listViewHost) {
+            // 8.0.81 ListView 宿主：重载会把 topMargin 归 0；400ms suppression 期间不重套会
+            // 被标签条裁掉 0.4s，所以 ListView 不设 suppression，由 preDraw 立即重套。
+            suppressGeometryUntil = 0L
+            HLog.d("$TAG 标签切换: ListView 宿主不抑制几何调整 id=" + id)
+        } else {
+            suppressGeometryUntil = System.currentTimeMillis() + GEOMETRY_SUPPRESS_MS
+            HLog.d("$TAG 标签切换: 抑制几何调整 " + GEOMETRY_SUPPRESS_MS + "ms id=" + id)
+        }
         tabSwitchFooterUntil = android.os.SystemClock.uptimeMillis() + TAB_SWITCH_FOOTER_WINDOW_MS
-        HLog.d("$TAG 标签切换: 抑制几何调整 " + GEOMETRY_SUPPRESS_MS + "ms id=" + id)
         if (selectedId == "unread" && id != "unread") {
             liveHosts().forEach { host ->
                 beginTemporaryAnimatorDisable(host.list ?: findConversationList(host.root))
@@ -530,6 +564,7 @@ internal object ConversationTabsRuntime {
         selectedId = id
         publish()
         liveHosts().forEach(::highlight)
+        if (listViewHost) reloadListViewConversationList()
         requestRefresh()
         scheduleHostAdapterRefresh()
     }
@@ -618,6 +653,56 @@ internal object ConversationTabsRuntime {
         }.onFailure { HLog.e("$TAG 预调 checkEmptyFooter 失败 host=$className", it) }
     }
 
+    // ---------------------------------------------------------------------------------------------
+    // 8.0.81 ListView 宿主（未灰度 RecyclerView）标签分组：n4 storage 定位 + event=5 重载，
+    // 重载后 Hchat 原有 modern page/visible 投影（refreshers）就会恢复并按当前标签过滤。
+    // ---------------------------------------------------------------------------------------------
+
+    private fun hasListViewHost(): Boolean = liveHosts().any { host ->
+        val list = host.list ?: findConversationList(host.root)
+        list is ListView
+    }
+
+    /** 8.0.81 ListView 的 ConversationStorage 是 com.tencent.mm.storage.n4（父类 el5.a1 声明 b(ILel5/a1;Object;) 通知方法）。 */
+    private fun listViewStorage(): Any? {
+        listViewConversationStorage?.let { return it }
+        val ctx = context ?: return null
+        val resolved = runCatching { ConversationGroupStorageLocator.resolve(ctx) }.getOrNull()
+        if (resolved != null) {
+            listViewConversationStorage = resolved
+            HLog.d("$TAG ListView 标签 storage 已定位: " + resolved.javaClass.name)
+        }
+        return resolved
+    }
+
+    private fun reloadListViewConversationList(): Boolean {
+        val storage = listViewStorage() ?: run {
+            HLog.e("$TAG ListView 标签刷新跳过: 未定位到 ConversationStorage")
+            return false
+        }
+        var c: Class<*>? = storage.javaClass
+        while (c != null && c != Any::class.java) {
+            val method = KavaReflector.declaredMethods(c).firstOrNull { candidate ->
+                candidate.parameterCount == 3 &&
+                    candidate.parameterTypes[0] == Int::class.javaPrimitiveType &&
+                    candidate.parameterTypes[1].isInstance(storage) &&
+                    candidate.returnType == Void.TYPE
+            }
+            if (method != null) {
+                return runCatching {
+                    KavaReflector.invoke(method, storage, 5, storage, "")
+                    HLog.d("$TAG ListView 标签刷新已通知 event=5 via " + c!!.name + "#" + method.name)
+                    true
+                }.getOrElse {
+                    HLog.e("$TAG ListView 标签刷新失败", it)
+                    false
+                }
+            }
+            c = c.superclass
+        }
+        HLog.e("$TAG ListView 标签刷新方法未找到: " + storage.javaClass.name)
+        return false
+    }
     /** 供 requestRefresh 重试链复用：窗口内对所有宿主的 list 预调一次。 */
     private fun precheckEmptyFooterAfterTabSwitchForHosts() {
         if (android.os.SystemClock.uptimeMillis() > tabSwitchFooterUntil) return
