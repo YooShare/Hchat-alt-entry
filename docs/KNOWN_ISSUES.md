@@ -49,7 +49,7 @@
 | 多选撤回失效 | 已修复并真机验证 | 缓存快照缺 localMessageClass 导致撤回 API 从未解析；改为按需补解析并从构造函数反推。日志确认 revoke ok=true 2/2 | `docs/DEBUGGING.md` |
 | 群聊 @ 高亮 | 已搁置，相关代码已移除 | 8.0.80 正文由微信 X2C 渲染，无法用 Span 着色；尝试整行/气泡着色时出现误标（无 @ 的消息也被染红），按用户要求先搁置 | — |
 | 群聊归拢返回两次 | 未修复（6.7.9 仍复现），计划明天继续 | 原生分组页内第一次返回只退到列表页，第二次才回微信首页；已尝试 ConvBox dispatchKeyEvent 与 MMActivity.onBackPressed 拦截仍未覆盖真实返回链，需重新抓调用栈/返回 Fragment 层级 | — |
-| 标签分组切换闪屏 | 已修复（vc2262 录屏逐帧验证；根因=任务栏滚动锚点） | 两层：① vc2245 的 400ms suppression 挡住 topMargin 重套 → 0.4s 裁切（已改为 ListView 不设 suppression）；② vc2246 后每次切未读仍有 1 帧「最近」任务栏：过滤后 26→3 条，ListView 把 child0 TaskBarContainer 的 top 从 -2254 临时挪到 -830 再恢复。修：稳定态记 scrollAnchorTop，切换窗口内发现 top 偏移则 setSelectionFromTop 拉回 + return false 取消当帧绘制。vc2262 录屏 min-dist 14.87（无最近帧）、清理后 vc2263 冷启动 15s 复验 | `docs/WEIGUANG_FIX_ANALYSIS.md` §7/§9 |
+| 标签分组切换闪屏 | 已修复（vc2262 录屏逐帧验证；根因=任务栏滚动锚点） | 两层：① vc2245 的 400ms suppression 挡住 topMargin 重套 → 0.4s 裁切（已改为 ListView 不设 suppression）；② vc2246 后每次切未读仍有 1 帧「最近」任务栏：过滤后 26→3 条，ListView 把 child0 TaskBarContainer 的 top 从 -2254 临时挪到 -830 再恢复。修：稳定态记 scrollAnchorTop，切换窗口内发现 top 偏移则 setSelectionFromTop 拉回 + return false 取消当帧绘制。vc2262 录屏 min-dist 14.87（无最近帧）、清理后 vc2263 冷启动 15s 复验；RV 同根因也在 vc2266 用 scrollBy 修复（min-dist 13.13）；关回 RV 后 ListView min-dist 14.76 | `docs/WEIGUANG_FIX_ANALYSIS.md` §7/§9 |
 | 分组页后台恢复回首页 | 已修复，待反馈者验证 | 移除聊天分组「后台恢复强制回首页」的生命周期处理，微信恢复原生页面栈；真实聊天不再被容器页 finish 关闭 | — |
 | 群成员邀请人 | 已实现并真机验证 | 群成员资料页新增「邀请人」行，历史发言记录仍由原开关控制；打开资料页时从 Intent 还原群 ID | `docs/FEATURE_FRAMEWORK.md` |
 | 新好友自动备注 | 新功能已完成，待真机加好友验证 | 独立开关；Hook NetSceneVerifyUser 通过回调，等待联系人入库后按模板写备注；需实际通过好友申请验证 | `docs/MODULE_MAP.md` |

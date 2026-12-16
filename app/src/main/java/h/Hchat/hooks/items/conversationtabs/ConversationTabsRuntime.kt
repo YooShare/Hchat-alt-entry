@@ -374,6 +374,19 @@ internal object ConversationTabsRuntime {
                 // 避免 anchor 停留在不可达的旧值导致每次都判超差、setSelectionFromTop 被 clamp 死循环。
                 host.scrollAnchorTop = top
             }
+        } else if (list is ViewGroup && list.javaClass.name.contains("ConversationRecyclerView")) {
+            val first = list.getChildAt(0)
+            if (first != null && first.javaClass.simpleName == "TaskBarContainer") {
+                val top = first.top
+                if (host.scrollAnchorTop == Int.MIN_VALUE) host.scrollAnchorTop = top
+                val inSwitchWindow = android.os.SystemClock.uptimeMillis() <= tabSwitchFooterUntil
+                if (inSwitchWindow && top > host.scrollAnchorTop + SCROLL_ANCHOR_TOLERANCE) {
+                    list.scrollBy(0, top - host.scrollAnchorTop)
+                    HLog.d("$TAG 几何: RV 滚动回锚 anchor=" + host.scrollAnchorTop + " top=" + top)
+                    return false
+                }
+                host.scrollAnchorTop = top
+            }
         }
         val suppressGeometry = System.currentTimeMillis() < suppressGeometryUntil
         // 记录原生列表自身的 topMargin 作为 base，每次只在其上叠加标签栏高度；

@@ -187,3 +187,9 @@ vc2246 去掉 ListView 的 400ms 几何抑制后，0.4s 的裁切消失；但录
 - 用户手动快切（含 群聊/私聊/公众号）时日志出现 `滚动回锚 anchor=-2464 top=-2403` 158 次循环：数据变化后可达 max scroll 变了（-2464 已不可达，被 clamp 在 -2403），旧 anchor 永远满足 top > anchor → 每次 preDraw 都 setSelectionFromTop 却回不去。
 - 修：加 `SCROLL_ANCHOR_TOLERANCE = 300`，且在非异常时 `host.scrollAnchorTop = top` 持续跟随（只把「朝任务栏露出方向偏移 >300」当异常才回锚）。
 - 验证 vc2264：11 次多标签快切（未读↔群聊↔私聊↔全部），`滚动回锚` 仅 4 次（top -830/-830/-390/-830），无循环；录屏 439 帧 min-dist 13.44，无「最近」帧；过滤正常。
+
+### RV 宿主同样适用（vc2265–2266）
+
+- RV 层级同样有 TaskBarContainer 头（top=-2254）：vc2264 录屏在 RV 上也能看到最近帧（min-dist 3.81，index 132/218/305）。
+- vc2265 先只加 RV 分支但 `scrollBy` 符号写反（top → 0，回锚 58 次循环）；vc2266 改 `scrollBy(0, top - anchor)` 后：RV 多标签快切 11 次 → `RV 滚动回锚` 9 次、min-dist 13.13 无最近帧；o1 预调 47 次保留；过滤正常。
+- 最终：把 RV 开关关回并重启等 15 秒（C2）→ ListView 7 次切换（4 次回锚）min-dist 14.76，无闪；设备留在 ListView 宿主。
