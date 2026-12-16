@@ -40,6 +40,8 @@ internal object ConversationTabsRuntime {
     private const val TAG = "[Hchat:ConversationTabs]"
     private const val ROOT_TAG = "hchat:conversation-tabs-root"
     private const val GEOMETRY_SUPPRESS_MS = 400L
+    /** 切标签后覆盖 Hchat 的 80ms + 350ms×5 重试链，窗口内才预调空 footer 检查。 */
+    private const val TAB_SWITCH_FOOTER_WINDOW_MS = 2200L
     private const val HOST_TAG_ID = 0x48435401
     private const val MAIN_VIEW_CLASS = "com.tencent.mm.ui.conversation.MainUIView"
     private const val CONTENT_ID_NAME = "jlt"
@@ -510,12 +512,15 @@ internal object ConversationTabsRuntime {
 
     @Volatile
     private var suppressGeometryUntil = 0L
+    @Volatile
+    private var tabSwitchFooterUntil = 0L
 
     private fun select(id: String) {
         if (id == selectedId || config.tabs.none { it.id == id }) return
         // 切换标签后微信会重建/刷新会话列表，期间重复应用 topMargin 会让首页整体
         // 下移再回弹（表现为"下拉小程序只拉一半又松开"）。短暂抑制几何调整。
         suppressGeometryUntil = System.currentTimeMillis() + GEOMETRY_SUPPRESS_MS
+        tabSwitchFooterUntil = android.os.SystemClock.uptimeMillis() + TAB_SWITCH_FOOTER_WINDOW_MS
         HLog.d("$TAG 标签切换: 抑制几何调整 " + GEOMETRY_SUPPRESS_MS + "ms id=" + id)
         if (selectedId == "unread" && id != "unread") {
             liveHosts().forEach { host ->
@@ -581,6 +586,43 @@ internal object ConversationTabsRuntime {
             val list = host.list ?: findConversationList(host.root)
             val adapter = list?.let { KavaReflector.invokeMethod(it, "getAdapter") }
             ConversationGroupHomeProjection.refreshFromAdapter(adapter)
+            // 微光 dbfcc6b/ebc83cb：notify 之后、布局之前预调 checkEmptyFooter，避免
+            // 旧 footer 高度让 ListView correctTooHigh / RV 锚点重设把首页顶回一帧。
+            precheckEmptyFooterAfterTabSwitch(list)
+        }
+    }
+
+    /**
+     * 标签切换窗口内预调微信自己的空 footer 高度重算。
+     * ListView: ConversationListView.h()=checkEmptyFooter（8.0.81 已确认 h()V）。
+     * RecyclerView 宿主: ConversationRecyclerView.o1()=doCheckEmptyFooter（8.0.81 已确认 o1()V）。
+     */
+    private fun precheckEmptyFooterAfterTabSwitch(list: View?) {
+        if (list == null) return
+        if (android.os.SystemClock.uptimeMillis() > tabSwitchFooterUntil) return
+        val className = list.javaClass.name
+        runCatching {
+            when {
+                list is android.widget.ListView -> {
+                    val method = KavaReflector.findMethod(list.javaClass, "h") ?: error("未找到 ConversationListView.h")
+                    KavaReflector.invoke(method, list)
+                    HLog.d("$TAG 预调 checkEmptyFooter: host=$className method=h")
+                }
+                className.contains("ConversationRecyclerView") -> {
+                    val method = KavaReflector.findMethod(list.javaClass, "o1") ?: error("未找到 ConversationRecyclerView.o1")
+                    KavaReflector.invoke(method, list)
+                    HLog.d("$TAG 预调 checkEmptyFooter: host=$className method=o1")
+                }
+                else -> HLog.d("$TAG 预调 checkEmptyFooter skip: host=$className")
+            }
+        }.onFailure { HLog.e("$TAG 预调 checkEmptyFooter 失败 host=$className", it) }
+    }
+
+    /** 供 requestRefresh 重试链复用：窗口内对所有宿主的 list 预调一次。 */
+    private fun precheckEmptyFooterAfterTabSwitchForHosts() {
+        if (android.os.SystemClock.uptimeMillis() > tabSwitchFooterUntil) return
+        liveHosts().forEach { host ->
+            precheckEmptyFooterAfterTabSwitch(host.list ?: findConversationList(host.root))
         }
     }
 
@@ -597,6 +639,8 @@ internal object ConversationTabsRuntime {
             refreshChainTask = null
             if (generation != refreshGeneration) return@Runnable
             refresh.run()
+            // 重试链每次 refresh 后也兜一次（refresh.run 只 post 投影任务，post 排在其后执行）。
+            main.post { precheckEmptyFooterAfterTabSwitchForHosts() }
             if (retries < 5) scheduleRefresh(generation, retries + 1)
         }
         refreshChainTask = task

@@ -100,3 +100,11 @@
 
 - 未在 Hchat 真机上启用「标签分组」复现闪屏（默认关闭，本轮只做对照）；微光修法的实机数字来自其注释/提交。
 - 未重新验证微光的修复是否在 8.0.81 全场景有效（只读它们的文档与提交）。
+
+
+## 6. 实施记录（2026-12-16，vc2240）
+
+- 按 §1.4 在 `ConversationTabsRuntime.kt` 落地：`TAB_SWITCH_FOOTER_WINDOW_MS = 2200L`（覆盖 80ms + 350ms×5 refresh 重试链）；`select()` 设 `tabSwitchFooterUntil`；`refreshHostAdapters()` 在 `refreshFromAdapter(adapter)` 后调用 `precheckEmptyFooterAfterTabSwitch(list)`；`scheduleRefresh` 每次 `refresh.run()` 后 `main.post { precheckEmptyFooterAfterTabSwitchForHosts() }`；ListView → `h()`，ConversationRecyclerView → `o1()`，`runCatching` + 日志 fail-safe。
+- 8.0.81（3240）真机日志：RV 宿主 `预调 checkEmptyFooter ... ConversationRecyclerView method=o1` 每次切标签 7 次（refreshFromAdapter 1 + 重试 6），`refreshers=1 owners=1`，过滤生效（全部→未读 20+ 项变 3 项）；ListView 宿主 `method=h` 同样 7 次。
+- A/B 录屏（旧包 vc2239 vs 新包 vc2240）逐帧对比：两边都只有「高亮变→列表替换」的 1-2 帧过渡，未录到「最近」页/空白闪帧（修复前也未复现）；视觉验证为阴性、无回归。
+- **附带发现（另一个 8.0.81 适配缺口）**：ListView 宿主下 Hchat 标签查询投影 `refreshers=0`、`适配器刷新 ... owners=0`，切标签只变高亮列表不变；RV 宿主正常（`refreshers=1 owners=1`）。不在本次闪屏修复范围。
