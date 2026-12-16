@@ -17,6 +17,7 @@
 | 首次使用说明/反馈弹窗 | 已验证（6.7.0） | 同意协议后首次进设置弹一次；关于页可重新打开 | `docs/DEBUGGING.md` §4.9 |
 | 本地第 121–140 轮改动 | 已验证编译/单测 | 第 140 轮批量点：本地 `testDebugUnitTest` BUILD SUCCESSFUL（96 文件 / 490 用例），推送 `8b0c816` 后 CI test.294 success（含发布流程统一、日志分析记录、发布门禁增强）；设备行为仍需按下表逐项验证 | `docs/MAINTAINABILITY.md` 批量推送流程 |
 | 正式版发布 | **v6.7.9 已发布（2026-12-08）**，v6.7.8（2026-12-07）已验证 | 发布规则：标签名即版本、一个发布一个版本、更新内容只写功能层面；下次发布走 `git push origin vX.Y.Z` 标签触发 | `README.md`、`AGENTS.md` |
+| 微信 8.0.81（3240）适配 | 部分已验证（2026-12-16） | 新功能「会话列表 使用 RecyclerView」在 8.0.81 实测：开关默认关闭；开启写入 `clicfg_conv_recycler_view=1` 并重启后首页 View Hierarchy 为 `com.tencent.mm.ui.conversation.recycler.ConversationRecyclerView`；关闭写 0 并重启恢复 `ConversationListView`。其余 Hchat 功能在 8.0.81 上未逐项验证 | `docs/FEATURE_FRAMEWORK.md` |
 
 ## 6.6.8 日志分析发现（2026-12-04，用户确认暂时忽略）
 

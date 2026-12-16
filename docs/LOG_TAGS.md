@@ -2,7 +2,7 @@
 
 本文件由 `node scripts/gen_log_tags.cjs` 生成；新增/修改 `[Hchat:*]` 日志前缀后运行脚本更新，CI 用 `--check` 校验。
 
-共 207 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
+共 209 个 TAG。按 TAG 可定位到对应功能源码；功能入口/设置页见 `docs/MODULE_MAP.md`，排查路径见 `docs/DEBUGGING.md`。
 
 | TAG | 文件数 | 主要文件 |
 | --- | ---: | --- |
@@ -43,11 +43,13 @@
 | `Hchat:ConfigStore` | 1 | app/src/main/java/h/Hchat/preferences/ConfigStore.kt |
 | `Hchat:conversation_group` | 1 | app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupFeature.kt |
 | `Hchat:conversation_priority` | 1 | app/src/main/java/h/Hchat/hooks/items/conversationpriority/ConversationPriorityFeature.kt |
+| `Hchat:conversation_recycler_view` | 1 | app/src/main/java/h/Hchat/hooks/items/conversationrecycler/ConversationRecyclerFeature.kt |
 | `Hchat:conversation_tabs` | 1 | app/src/main/java/h/Hchat/hooks/items/conversationtabs/ConversationTabsFeature.kt |
 | `Hchat:ConversationGroup` | 24 | app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupClickBridge.kt<br>app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupDocumentBridge.kt<br>app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupFeature.kt … |
 | `Hchat:ConversationGroupHome` | 1 | app/src/main/java/h/Hchat/hooks/items/conversationgroup/ConversationGroupHomeProjection.kt |
 | `Hchat:ConversationMenuExtension` | 1 | app/src/main/java/h/Hchat/hooks/core/ConversationMenuExtensionRegistry.kt |
 | `Hchat:ConversationTabs` | 4 | app/src/main/java/h/Hchat/hooks/items/conversationtabs/ConversationTabsIconPicker.kt<br>app/src/main/java/h/Hchat/hooks/items/conversationtabs/ConversationTabsIconStore.kt<br>app/src/main/java/h/Hchat/hooks/items/conversationtabs/ConversationTabsRuntime.kt … |
+| `Hchat:ConvRecycler` | 2 | app/src/main/java/h/Hchat/hooks/items/conversationrecycler/ConversationRecyclerExpt.kt<br>app/src/main/java/h/Hchat/hooks/items/conversationrecycler/ConversationRecyclerFeature.kt |
 | `Hchat:Crash` | 1 | app/src/main/java/h/Hchat/crash/CrashReportRuntime.kt |
 | `Hchat:custom_bottom_bar` | 1 | app/src/main/java/h/Hchat/hooks/items/custombottombar/CustomBottomBarFeature.kt |
 | `Hchat:custom_friend_avatar` | 1 | app/src/main/java/h/Hchat/hooks/items/customfriendavatar/CustomFriendAvatarFeature.kt |

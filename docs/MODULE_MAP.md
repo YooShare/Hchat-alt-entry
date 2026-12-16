@@ -25,6 +25,7 @@
 | `chat_toolbar` | 聊天工具栏 | `ChatToolbarFeature` | `ChatToolbarRuntime` | `ChatToolbarSettingsProvider` | `ChatToolbarMiuixPage` | `ChatToolbarLocators` |
 | `conversation_group` | 聊天分组 | `ConversationGroupFeature` | `ConversationGroupClickBridge`<br>`ConversationGroupDocumentBridge`<br>`ConversationGroupHomeProjection`<br>`ConversationGroupRuntime` | `ConversationGroupSettingsProvider` | `ConversationGroupMiuixPages` | `ConversationGroupLocators`<br>`ConversationGroupStorageLocator` |
 | `conversation_priority` | 会话优先级排序 | `ConversationPriorityFeature` | `ConversationPriorityRuntime` | `ConversationPrioritySettingsProvider` | `ConversationPriorityMiuixPage` |  |
+| `conversation_recycler_view` | 会话列表 使用 RecyclerView | `ConversationRecyclerFeature` |  | `ConversationRecyclerSettingsProvider` |  |  |
 | `conversation_tabs` | 标签分组 | `ConversationTabsFeature` | `ConversationTabsRuntime` | `ConversationTabsSettingsProvider` | `ConversationTabsMiuixPage` |  |
 | `custom_bottom_bar` | 自定义底栏 | `CustomBottomBarFeature` | `CustomBottomBarRuntime` | `CustomBottomBarSettingsProvider` | `CustomBottomBarMiuixPage` |  |
 | `custom_friend_avatar` | 自定义头像 | `CustomFriendAvatarFeature` |  | `CustomFriendAvatarSettingsProvider` | `CustomFriendAvatarMiuixPage` |  |
@@ -108,4 +109,4 @@
 | `zombie_check` | 僵尸粉检测 | `ZombieCheckFeature` | `ZombieCheckRuntime` | `ZombieCheckSettingsProvider` | `ZombieCheckMiuixPages` | `ZombieCheckLocators` |
 | `微信公共API` | ? | `WechatApiFeature` |  |  |  |  |
 
-共 `102` 个注册功能。跨功能共用定位器在 `app/src/main/java/h/Hchat/dexkit/locators/`，按域命名，不在本表逐条列出。
+共 `103` 个注册功能。跨功能共用定位器在 `app/src/main/java/h/Hchat/dexkit/locators/`，按域命名，不在本表逐条列出。

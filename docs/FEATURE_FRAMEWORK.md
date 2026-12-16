@@ -2150,3 +2150,11 @@ DexClub 横向核验如下，表内混淆名称仅作 APK 证据，运行时代�
 共享入口使用 `DexKitBridge.createManaged(...)`，仅缓存轻量 Java 对象；实际查询才加载 native 实例，最后一次查询结束后空闲 30 秒释放。后续功能、脚本及旧查询结果的懒加载会按需恢复；回收和查询使用同一串行锁，永久 `close()` 后不可恢复。主进程和启用相关早期功能的子进程均覆盖，不关闭原有功能。定位缓存命中且无需 native 查询时，不再提前创建分析实例。
 
 补丁源码、输入身份保护、原 API/native 库兼容核验与构建方式见 `third_party/dexkit-memory/README.md`。空闲回收不再输出 `[Hchat:DexMemory]` 提示，按需加载与空闲释放逻辑保持不变。回归通过不等于实机内存降幅。
+
+
+## 会话列表使用 RecyclerView（WABTest 移植）
+
+- 功能 ID `conversation_recycler_view`，设置页在 `娱乐 → 开发` 分组，默认关闭。开启后向微信 Expt MMKV 写入 `clicfg_conv_recycler_view=1`，让微信使用其内置的 RecyclerView 会话列表实验实现；关闭写回 `0`。
+- 写入方式与 WABTest 的 ExptManager 一致：读取 `system_config_prefs` 的 `default_uin`，打开 `<uin>_WxExptAppKeyMmkv` / `<uin>_WxExptAppIdMmkv`，在对应 exptId 的 JSON `Args` 中写入 Base64 编码值；没有下发记录时使用伪造 exptId `99999`。
+- 修改后需重启微信生效；开关监听注册在 ConfigStore 的功能配置上，切换即写入并 Toast 提示，启动时若开关为开启会重新确保实验值存在。
+- 参考：https://github.com/HdShare/WABTest 的 `test.json` 配置项、`ExptManager.kt`。仅适配当前测试目标微信 8.0.81（versionCode 3240）。

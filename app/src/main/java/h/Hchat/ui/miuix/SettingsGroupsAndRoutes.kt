@@ -42,6 +42,7 @@ import h.Hchat.R
 import h.Hchat.crash.CrashReportRuntime
 import h.Hchat.crash.CrashReportSettings
 import h.Hchat.crash.CrashReportSettingsProvider
+import h.Hchat.hooks.items.conversationrecycler.ConversationRecyclerFeature
 import h.Hchat.hooks.api.ui.HchatAgentIconDrawable
 import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.hooks.items.floatingshortcut.FloatingShortcutFeature
@@ -755,6 +756,10 @@ internal fun entertainmentFeatureGroups(
         FeatureGroupEntry(
             title = "调试",
             providers = entertainmentProviders.filterByIds(CrashReportSettingsProvider.ID)
+        ),
+        FeatureGroupEntry(
+            title = "开发",
+            providers = entertainmentProviders.filterByIds(ConversationRecyclerFeature.ID)
         )
     ).filter { it.providers.isNotEmpty() }
 }

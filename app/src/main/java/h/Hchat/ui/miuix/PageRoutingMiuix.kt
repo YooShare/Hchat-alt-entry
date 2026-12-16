@@ -249,6 +249,8 @@ import h.Hchat.hooks.items.conversationpriority.ConversationPriorityFeature
 import h.Hchat.hooks.items.voicecountdown.VoiceCountdownFeature
 import h.Hchat.hooks.items.chatmenulayout.ChatMenuLayoutFeature
 import h.Hchat.hooks.items.friendremark.FriendRemarkFeature
+import h.Hchat.hooks.items.conversationrecycler.ConversationRecyclerFeature
+import h.Hchat.hooks.items.conversationrecycler.ConversationRecyclerSettings
 import h.Hchat.hooks.items.chattoolbar.ChatToolbarFeature
 import h.Hchat.hooks.items.stepmodify.StepModifyFeature
 import h.Hchat.hooks.items.videotovoice.VideoToVoiceFeature
@@ -760,6 +762,15 @@ internal fun FeatureSettingsPage(
         ChatToolbarFeature.ID -> ChatToolbarMiuixPage(context, provider, onBack)
         ChatMenuLayoutFeature.ID -> ChatMenuLayoutMiuixPage(context, provider, onBack)
         FriendRemarkFeature.ID -> FriendRemarkMiuixPage(context, provider, onBack)
+        ConversationRecyclerFeature.ID -> HchatExtraToggleMiuixPage(
+            context = context,
+            provider = provider,
+            key = ConversationRecyclerSettings.KEY_ENABLE,
+            defaultValue = ConversationRecyclerSettings.DEFAULT_ENABLE,
+            summary = "使用微信内置的 RecyclerView 会话列表实验（clicfg_conv_recycler_view）。切换后写入微信实验配置，需重启微信生效。",
+            onBack = onBack,
+            useFeaturePrefs = true
+        )
         StepModifyFeature.ID -> StepModifyMiuixPage(context, provider, onBack)
         VideoToVoiceFeature.ID -> VideoToVoiceMiuixPage(context, provider, onBack)
         CustomNotificationFeature.ID -> CustomNotificationMiuixPage(context, provider, onBack)
