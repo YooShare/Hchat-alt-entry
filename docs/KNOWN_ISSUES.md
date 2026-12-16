@@ -48,7 +48,8 @@
 | DexKit 与 Tinker 补丁隔离 | 已修复并验证 | 合并 base.apk + 补丁 dex 后建 bridge，日志 dexNum=37（补丁版 19），缓存按补丁版本复用 | `docs/MAINTAINABILITY.md` |
 | 多选撤回失效 | 已修复并真机验证 | 缓存快照缺 localMessageClass 导致撤回 API 从未解析；改为按需补解析并从构造函数反推。日志确认 revoke ok=true 2/2 | `docs/DEBUGGING.md` |
 | 群聊 @ 高亮 | 已搁置，相关代码已移除 | 8.0.80 正文由微信 X2C 渲染，无法用 Span 着色；尝试整行/气泡着色时出现误标（无 @ 的消息也被染红），按用户要求先搁置 | — |
-| 群聊归拢返回两次 | 未修复（6.7.9 仍复现），计划明天继续 | 原生分组页内第一次返回只退到列表页，第二次才回微信首页；已尝试 ConvBox dispatchKeyEvent 与 MMActivity.onBackPressed 拦截仍未覆盖真实返回链，需重新抓调用栈/返回 Fragment 层级 | — |
+| 群聊归拢返回两次 | 未修复（6.7.9 仍复现），计划明天继续 |
+| 标签分组切换闪屏 | 已有微光对照方案，待实施 | 微光 12-16 已修（`dbfcc6b`+`ebc83cb`：notify 后预调 ListView `h()` / ConversationRecyclerView `o1()`）；Hchat 缺 footer 预调（仅 topMargin/ItemAnimator 旧缓解）。详见 `docs/WEIGUANG_FIX_ANALYSIS.md` | `docs/WEIGUANG_FIX_ANALYSIS.md` | 原生分组页内第一次返回只退到列表页，第二次才回微信首页；已尝试 ConvBox dispatchKeyEvent 与 MMActivity.onBackPressed 拦截仍未覆盖真实返回链，需重新抓调用栈/返回 Fragment 层级 | — |
 | 分组页后台恢复回首页 | 已修复，待反馈者验证 | 移除聊天分组「后台恢复强制回首页」的生命周期处理，微信恢复原生页面栈；真实聊天不再被容器页 finish 关闭 | — |
 | 群成员邀请人 | 已实现并真机验证 | 群成员资料页新增「邀请人」行，历史发言记录仍由原开关控制；打开资料页时从 Intent 还原群 ID | `docs/FEATURE_FRAMEWORK.md` |
 | 新好友自动备注 | 新功能已完成，待真机加好友验证 | 独立开关；Hook NetSceneVerifyUser 通过回调，等待联系人入库后按模板写备注；需实际通过好友申请验证 | `docs/MODULE_MAP.md` |
