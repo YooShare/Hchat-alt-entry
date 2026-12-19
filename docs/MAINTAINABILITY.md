@@ -158,6 +158,7 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时只做�
 - 6.7.0 功能已由用户真机验证通过（2026-12-04）；6.6.8 日志分析中的问题按用户要求暂时忽略、不修复。
 - **v6.7.8**（2026-12-07）：commit `8ff22fe`，tag `v6.7.8`，versionCode 1040，CI run `47846536388` success，Release APK 6,355,124 字节，SHA256 `E91D04CA4F7F8A72B58686032D9393048D1FFD6B760FBAD59677BFB735FA0B20`；包含长按菜单布局、点击时间查看消息详情、工具栏返回修复、日志保留 2 天。
 - **v6.7.9**（2026-12-08）：commit `a3a3a3f`，tag `v6.7.9`，versionCode 1041，CI run `48087662807` success（8m12s），Release APK 6,366,664 字节，SHA256 `F6CE4E9E7FDE57A084FECE15051028A85008B6DE37AB36AD09DD16D71B3E2B36`；包含多选撤回修复、视频转发兜底、菜单丢撤回修复、DexKit Tinker 兼容、邀请人/历史记录修复、新好友自动备注、步数自动上传重试；群聊归拢返回两次仍未修复（见 KNOWN_ISSUES）。
+- **v6.7.10**（2026-12-19）：commit `e30b25c`，tag `v6.7.10`，versionCode 1042，CI run `50472462476` success（workflow_dispatch，ref v6.7.10），Release APK 6,374,540 字节，SHA256 `4EEAF2635817E50C6B1E889F5ACBA35D76399F8E364A7872F0970D5AC0C49860`；包含 8.0.81 适配（Tinker 热补丁 DexKit、防撤回、自动抢红包、会话优先级、僵尸粉、首页文字颜色、标签分组闪屏）、公众号标签聚合、聊天分组开关确认提示。发布时 GitHub 已自动禁用该 fork 的 Actions（tag push 未触发）；在 Actions 页面 re-enable 后以 workflow_dispatch --ref v6.7.10 触发成功。
 
 ## 二、生命周期契约
 
