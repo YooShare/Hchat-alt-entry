@@ -12,9 +12,9 @@
 | --- | --- | --- | --- |
 | 防撤回 `anti_recall` | `o61.u.d(String,long,p0,String,String,String)V`；sysmsg 插入 `e24.l.a(String,String,String)V` | 12:39 起安装成功（messageStorage=true，找到补丁后 `j9.ie(long,i9)`）；vc2276 干净版复验 ok=true。真实撤回行为未复测 | 已修（vc2276） |
 | 会话优先级排序 `conversation_priority` | `el5.k0.C` 查询插入优先级；`MvvmList.o` notify 前重排 | 多次安装失败 | 待适配 |
-| 首页文字颜色 `home_text_color` | 微光无对应功能（需自找 8.0.81 锚点）；已试 `com.tencent.mm.ui.kd` 工厂未匹配 | 「未找到唯一微信布局创建入口: count=0」→ 多次安装失败 | 待适配 |
-| 僵尸粉检测 `zombie_check` | 微光无对应功能（需自找 8.0.81 锚点） | 多次安装失败 | 待核对 |
-| 新好友自动备注 `auto_friend_remark` | 微光无对应功能 | `verifyUserClass 未定位`，重试中 | 待适配 |
+| 首页文字颜色 `home_text_color` | 8.0.81 LayoutInflater.Factory2 实为 `com.tencent.mm.ui.pd`（`kd` 已不是） | vc2278：`knownLayoutInflaterFactory` 支持 kd/pd，`home_text_color done ok=true` | 已修（vc2278） |
+| 僵尸粉检测 `zombie_check` | 8.0.81 补丁后 `remittance.model.r0` 构造器 31 参（旧条件只认 29/30） | vc2277：放宽 `isProbeConstructor` 到 31 参 → `zombie_check done ok=true` | 已修（vc2277） |
+| 新好友自动备注 `auto_friend_remark` | 微光无对应功能 | 启动早期 `verifyUserClass 未定位` 后重试成功：`安装完成 hooks=1 class=kg5.r3`（13 个进程均有成功，非失败） | 正常（无需改） |
 | 公众号文章广告 `ArticleAds` | 微光无对应功能 | 「当前仅核对微信 8.0.80，检测到 8.0.81」→ 主动跳过 | 待适配 |
 | 聊天工具栏 `chat_toolbar` | 微光无对应功能 | vc2275 起安装恢复 `done ok=true`（行为未复测） | 已修安装（vc2276 复验） |
 | DexKit 定位域 SnsLocators | — | `locate.miss: domain=SnsLocators` | 待核对 |
@@ -74,3 +74,8 @@
 - `[Hchat:AntiRecall] Hook状态: revokeEntries=1 revokeInstalled=true messageStorage=true msgProcessing=true legacyCleanup=false sysMsgSuppress=true` → `anti_recall done ok=true`。
 - `chat_toolbar done ok=true`。
 - 仍失败：conversation_priority / home_text_color / zombie_check（重试耗尽，待下一轮）；ArticleAds（仅核对 8.0.80）；FriendRemark verifyUserClass；DexKit locate.miss（SnsLocators / ChatLocators）。
+
+### vc2277 / vc2278 修复（2026-12-19 12:46–12:48）
+- vc2277 `6.7.10-zombiefix-test`：`ZombieCheckFeature.isProbeConstructor` 接受 31 参（0–29 同旧版 + 末尾 String）；`zombie_check done ok=true`。
+- vc2278 `6.7.10-hometextfix-test`：`HomeTextColorFeature.knownLayoutInflaterFactory` 先试 kd 再试 pd；`home_text_color done ok=true`。
+- FriendRemark 的 `verifyUserClass 未定位` 仅为启动早期重试，稍后 `安装完成 hooks=1 class=kg5.r3`（此前各版本都如此）→ 并非失败。
