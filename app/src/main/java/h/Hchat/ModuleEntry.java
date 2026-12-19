@@ -630,7 +630,7 @@ public class ModuleEntry {
         try {
             java.util.List<File> dexFiles = collectRuntimeDexFiles(classLoader);
             if (dexFiles.isEmpty()) return null;
-            String tag = runtimePatchTag(dexFiles);
+            String tag = runtimePatchTag(dexFiles) + "-" + runtimeContentStamp(dexFiles);
             File dir = new File(context.getCacheDir(), "hchat_dexkit_runtime");
             if (!dir.isDirectory() && !dir.mkdirs()) return null;
             File archive = new File(dir, "runtime-" + tag + ".zip");
@@ -640,7 +640,7 @@ public class ModuleEntry {
             int count = 0;
             try (java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(
                     new java.io.BufferedOutputStream(new java.io.FileOutputStream(temp)))) {
-                if (apkPath != null) count += appendDexFromZip(new File(apkPath), out, count);
+                // 运行时补丁 dex 优先于 base：同名类被补丁替换，DexKit 需要看到补丁后的方法名。
                 for (File dexFile : dexFiles) {
                     if (dexFile.getName().endsWith(".dex")) {
                         count += appendRawDex(dexFile, out, count);
@@ -648,6 +648,7 @@ public class ModuleEntry {
                         count += appendDexFromZip(dexFile, out, count);
                     }
                 }
+                if (apkPath != null) count += appendDexFromZip(new File(apkPath), out, count);
             }
             if (count <= 0) {
                 temp.delete();
@@ -706,6 +707,19 @@ public class ModuleEntry {
             }
         }
         return result;
+    }
+
+    private String runtimeContentStamp(java.util.List<File> dexFiles) {
+        try {
+            long h = 17L;
+            for (File f : dexFiles) {
+                h = h * 31L + f.length();
+                h = h * 31L + f.lastModified();
+            }
+            return Long.toHexString(h);
+        } catch (Throwable t) {
+            return "0";
+        }
     }
 
     private String runtimePatchTag(java.util.List<File> dexFiles) {

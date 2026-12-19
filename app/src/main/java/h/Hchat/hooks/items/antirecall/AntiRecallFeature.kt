@@ -904,8 +904,20 @@ class AntiRecallFeature : BaseFeature() {
             .filter { isMessageStorageUpdateMethod(it) }
             .takeIf { it.isNotEmpty() }
             ?.let { return it }
+        // 命中 revoke_entries 方法缓存时 RevokeEntry.data 为 null，无法取 invokes；
+        // 此时用同一批锚点重查一次带 MethodData 的入口，避免 message_storage_update 永为空。
+        var effectiveEntries = revokeEntries
+        if (effectiveEntries.isNotEmpty() && effectiveEntries.all { it.data == null }) {
+            for (strings in REVOKE_ENTRY_ANCHORS) {
+                val fresh = findRevokeEntriesByStrings(context, *strings)
+                if (fresh.isNotEmpty()) {
+                    effectiveEntries = fresh
+                    break
+                }
+            }
+        }
         val result = LinkedHashSet<Method>()
-        for (entry in revokeEntries) {
+        for (entry in effectiveEntries) {
             val data = entry.data ?: continue
             val invokes = runCatching { data.invokes }.getOrDefault(emptyList())
             for (invoke in invokes) {
@@ -917,7 +929,7 @@ class AntiRecallFeature : BaseFeature() {
         val methods = if (result.isNotEmpty()) {
             result.toList()
         } else {
-            locateLegacyMessageStorageUpdateMethod(context, revokeEntries.map { it.method })
+            locateLegacyMessageStorageUpdateMethod(context, effectiveEntries.map { it.method })
         }
         saveCachedMethods(context, "message_storage_update", methods)
         return methods
@@ -1395,11 +1407,7 @@ class AntiRecallFeature : BaseFeature() {
             .takeIf { it.isNotEmpty() }
             ?.map { RevokeEntry(it, null) }
             ?.let { return it }
-        val anchors = arrayOf(
-            arrayOf("doRevokeMsg xmlSrvMsgId", "summerbadcr get a revoke"),
-            arrayOf("MM_DATA_SYSCMD_NEWXML_SUBTYPE_REVOKE", ".sysmsg.revokemsg.newmsgid"),
-            arrayOf("ashutest::[oneliang][xml parse]", ".sysmsg.revokemsg.replacemsg")
-        )
+        val anchors = REVOKE_ENTRY_ANCHORS
         val result = LinkedHashMap<String, RevokeEntry>()
         for (strings in anchors) {
             for (entry in findRevokeEntriesByStrings(context, *strings)) {
@@ -1532,6 +1540,11 @@ class AntiRecallFeature : BaseFeature() {
     companion object {
         const val ID = "anti_recall"
         private const val TAG = "[Hchat:AntiRecall]"
+        private val REVOKE_ENTRY_ANCHORS = arrayOf(
+            arrayOf("doRevokeMsg xmlSrvMsgId", "summerbadcr get a revoke"),
+            arrayOf("MM_DATA_SYSCMD_NEWXML_SUBTYPE_REVOKE", ".sysmsg.revokemsg.newmsgid"),
+            arrayOf("ashutest::[oneliang][xml parse]", ".sysmsg.revokemsg.replacemsg")
+        )
         private const val RECALL_ALPHA = 0.4f
         private const val MAX_CACHED_MESSAGES = 1000
         private const val SELF_REVOKE_SENDER = "你"

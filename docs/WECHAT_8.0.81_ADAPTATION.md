@@ -1,0 +1,76 @@
+# 微信 8.0.81 适配差异清单（进行中）
+
+- 日期：2026-12-19
+- 目标：微信 8.0.81 (3240) / arm64 / Redmi K50 Ultra (Android 16)
+- 对照：微光 `D:\github\weiguang` v261216.03（hook 点均为 8.0.81）
+- 证据：Hchat vc2269（6.7.10-redpacketdiag2-test）在 8.0.81 上全新启动后的真机日志（2026-12-19 12:21）
+- 说明：本表只列**已发现**的差异；未列出的功能不代表已适配。
+
+## 1. 安装/定位失败（真机日志实证）
+
+| 功能 | 微光 8.0.81 hook 点 / 参考 | 本项目现状（8.0.81 日志） | 适配状态 |
+| --- | --- | --- | --- |
+| 防撤回 `anti_recall` | `o61.u.d(String,long,p0,String,String,String)V`；sysmsg 插入 `e24.l.a(String,String,String)V` | 12:39 起安装成功（messageStorage=true，找到补丁后 `j9.ie(long,i9)`）；vc2276 干净版复验 ok=true。真实撤回行为未复测 | 已修（vc2276） |
+| 会话优先级排序 `conversation_priority` | `el5.k0.C` 查询插入优先级；`MvvmList.o` notify 前重排 | 多次安装失败 | 待适配 |
+| 首页文字颜色 `home_text_color` | 微光无对应功能（需自找 8.0.81 锚点）；已试 `com.tencent.mm.ui.kd` 工厂未匹配 | 「未找到唯一微信布局创建入口: count=0」→ 多次安装失败 | 待适配 |
+| 僵尸粉检测 `zombie_check` | 微光无对应功能（需自找 8.0.81 锚点） | 多次安装失败 | 待核对 |
+| 新好友自动备注 `auto_friend_remark` | 微光无对应功能 | `verifyUserClass 未定位`，重试中 | 待适配 |
+| 公众号文章广告 `ArticleAds` | 微光无对应功能 | 「当前仅核对微信 8.0.80，检测到 8.0.81」→ 主动跳过 | 待适配 |
+| 聊天工具栏 `chat_toolbar` | 微光无对应功能 | vc2275 起安装恢复 `done ok=true`（行为未复测） | 已修安装（vc2276 复验） |
+| DexKit 定位域 SnsLocators | — | `locate.miss: domain=SnsLocators` | 待核对 |
+| DexKit 定位域 ChatLocators | — | `locate.miss: domain=ChatLocators` | 待核对 |
+| DexKit 定位域 CallLocators | — | `locate.miss: domain=CallLocators` | 待核对 |
+
+> 注：聊天工具栏是 2026-12-16 测试时手动打开的开关；其余为启动时默认启用功能的安装日志。
+
+## 2. 自动抢红包（微光无此功能，用 8.0.81 APK 自查）
+
+| 点 | 8.0.81 核对结果 | 状态 |
+| --- | --- | --- |
+| 收红包类 | `com.tencent.mm.plugin.luckymoney.model.n6`；`<init>(II String String I String String)` = 7 参 → findByArgCount 命中 | 静态匹配 |
+| 拆红包类 | `...model.h6`；9/10 参构造器都在 | 静态匹配 |
+| Union 收 | `...model.o6`；6 参 | 静态匹配 |
+| Union 拆 | `...model.i6`；10 参 | 静态匹配 |
+| `addMsgClasses`（缓存） | `com.tencent.mm.plugin.messenger.foundation.a2`, `com.tencent.mm.storage.x7` | 缓存有值 |
+| warmup 后 hook | `AddMsgHook count=2`：`a2.b`(p0)、`a2.c`(ci5.k4) | 已安装 |
+| 消息观察 | warmup 后 `observe.install pb=true db=true eventApiAvailable=true`；observer subscribed OK | 已订阅 |
+
+补充：
+- 启动早期（warmup 前）`observe.install pb=false db=true eventApiAvailable=false`，warmup 完成后变 true 并重新订阅。
+- 自己发出的文本消息不会触发 `AddMsgHook fired`（AddMsg 是入站消息链路），尚无用**入站红包**的验证证据。
+- 排查时发现设置里「自动抢红包」总开关为**关**；已打开并保存（抢包模式=静默抢包、无延迟、默认规则/旧版全局设置）。
+
+## 3. 下一步
+- [ ] 逐一修正上表「待适配」项，用 8.0.81 真机日志确认安装成功/行为正确。
+- [ ] 用入站红包验证自动抢红包（需要真实红包消息）；如仍失败，按 vc2269 的 `[Hchat:RedPacketDiag]` 日志定位。
+- [ ] 对 SnsLocators / ChatLocators / CallLocators 的 locate.miss 查清具体缺失锚点。
+- [ ] 清理临时诊断补丁（vc2268/vc2269 的 `[Hchat:RedPacketDiag]` 日志），提交最终修复。
+
+## 4. 2026-12-19 Tinker 热补丁（重要）
+
+12:18 微信应用了 Tinker 热补丁 `patch-3cce3cf9`（`/data/user/0/com.tencent.mm/tinker/patch-3cce3cf9/dex/tinker_classN.apk`，20 个 dex；base APK 18 个 dex）。
+
+| 项 | base APK（8.0.81 官方） | 热补丁后（运行时） |
+| --- | --- | --- |
+| 消息入库更新方法 | `com.tencent.mm.storage.j9.ke(J, i9, Z)I` | 只剩 `j9.d(J, i9, Z)I`（ke 不存在）；o61.u.d 改调 `j9.ie / ib / S3 / D8` |
+
+- 证据：`j9probe` 用 hostClassLoader 加载 `j9` 后 `ke=` 为空；DexKit 的 `invoke.getMethodInstance()` 抛 `NoSuchMethodException: Method Lcom/tencent/mm/storage/j9;->ke(JLcom/tencent/mm/storage/i9;Z)I not found`。
+- 12:16（补丁前）`AntiRecall Hook状态 messageStorage=true`；12:18 补丁后一直 `messageStorage=false` → 防撤回多次安装失败。
+- 根因：`ModuleEntry.buildRuntimeDexArchive` 把 **base dex（18）+ 补丁 dex（20）** 按 base 在前合并（archive 共 38 个 dex）。同名类有两份时 DexKit 返回 base 的旧名（ke），与运行时补丁类（d）不一致。
+- 同时 archive 文件名只按补丁目录名 `3cce3cf9`，内容变化但同 id 时不重建。
+- 修复（vc2275，待验证）：运行时补丁 dex 排到 base 前；archive tag 加 dex 内容指纹（size+mtime）。
+- 另：`locateMessageStorageUpdateMethods` 在 revoke_entries 命中方法缓存（data=null）时无法用 invokes 重查 update 方法，已加回退：全部 data=null 时用 DexKit 按同一锚点重查带 invokes 的 RevokeEntry。
+
+### vc2275 验证（2026-12-19 12:39）
+- 新 archive `runtime-…-3cce3cf9_dex-1a3f3932639.zip`（dex=38，补丁 dex 在前）。
+- 防撤回：`finalUpdateMethods=1 public int com.tencent.mm.storage.j9.ie(long,com.tencent.mm.storage.i9)` → `messageStorage=true` → `anti_recall done ok=true`。
+- `chat_toolbar` 也从失败变为 `done ok=true`。
+- conversation_priority / zombie_check / home_text_color 仍 retry（待确认最终结果）。
+- ArticleAds / SnsLocators / ChatLocators / FriendRemark / HomeTextColor 仍报错。
+
+### vc2276 干净版最终验证（2026-12-19 12:43，无临时诊断日志）
+- build=6.7.10-tinkerfix-clean-test code=2276。
+- 12:43 之后的日志无 `AntiRecallDiag`/`RedPacketDiag` 残留。
+- `[Hchat:AntiRecall] Hook状态: revokeEntries=1 revokeInstalled=true messageStorage=true msgProcessing=true legacyCleanup=false sysMsgSuppress=true` → `anti_recall done ok=true`。
+- `chat_toolbar done ok=true`。
+- 仍失败：conversation_priority / home_text_color / zombie_check（重试耗尽，待下一轮）；ArticleAds（仅核对 8.0.80）；FriendRemark verifyUserClass；DexKit locate.miss（SnsLocators / ChatLocators）。
