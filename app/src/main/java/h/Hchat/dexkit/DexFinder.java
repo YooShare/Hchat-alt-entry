@@ -52,7 +52,7 @@ public class DexFinder {
     private static final String RED_PACKET_UNION_LOCATOR_VERSION_KEY = "redpacket.union.locator.version";
     private static final String RED_PACKET_UNION_LOCATOR_VERSION = "1";
     private static final String NETWORK_QUEUE_LOCATOR_VERSION_KEY = "network.queue.locator.version";
-    private static final String NETWORK_QUEUE_LOCATOR_VERSION = "3";
+    private static final String NETWORK_QUEUE_LOCATOR_VERSION = "4";
     private static final boolean VERBOSE = false;
     private final DexKitBridge dexKit;
     private final ClassLoader classLoader;

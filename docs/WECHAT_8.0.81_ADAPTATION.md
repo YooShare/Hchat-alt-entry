@@ -34,17 +34,18 @@
 | `addMsgClasses`（缓存） | `com.tencent.mm.plugin.messenger.foundation.a2`, `com.tencent.mm.storage.x7` | 缓存有值 |
 | warmup 后 hook | `AddMsgHook count=2`：`a2.b`(p0)、`a2.c`(ci5.k4) | 已安装 |
 | 消息观察 | warmup 后 `observe.install pb=true db=true eventApiAvailable=true`；observer subscribed OK | 已订阅 |
+| 网络发包队列 | 8.0.81 真队列 `com.tencent.mm.modelbase.t1`（`doSceneImp`/`waitingQueue_size` 字符串；`g(o1)Z`、`h(o1,I)Z`）。原 anchor 命中的 `c71.b0` 是 `MicroMsg.NetSceneQueueTracker`（只通知不入队） | 已修（vc2292/2293） |
 
 补充：
 - 启动早期（warmup 前）`observe.install pb=false db=true eventApiAvailable=false`，warmup 完成后变 true 并重新订阅。
-- 自己发出的文本消息不会触发 `AddMsgHook fired`（AddMsg 是入站消息链路），尚无用**入站红包**的验证证据。
+- 自己发出的文本消息不会触发 `AddMsgHook fired`（AddMsg 是入站消息链路）。**入站红包验证已完成**：vc2292 修复后 14:29 真机自动领取 0.01 元（见下文 vc2289–2293）。
 - 排查时发现设置里「自动抢红包」总开关为**关**；已打开并保存（抢包模式=静默抢包、无延迟、默认规则/旧版全局设置）。
 
 ## 3. 下一步
 - [ ] 逐一修正上表「待适配」项，用 8.0.81 真机日志确认安装成功/行为正确。
-- [ ] 用入站红包验证自动抢红包（需要真实红包消息）；如仍失败，按 vc2269 的 `[Hchat:RedPacketDiag]` 日志定位。
+- [x] 用入站红包验证自动抢红包：已修（vc2292 → vc2293 干净版），见下文。
 - [ ] 对 SnsLocators / ChatLocators / CallLocators 的 locate.miss 查清具体缺失锚点。
-- [ ] 清理临时诊断补丁（vc2268/vc2269 的 `[Hchat:RedPacketDiag]` 日志），提交最终修复。
+- [x] 清理临时诊断补丁（`[Hchat:RedPacketDiag]`、verbose 日志），提交最终修复（vc2293）。
 
 ## 4. 2026-12-19 Tinker 热补丁（重要）
 
@@ -94,3 +95,10 @@
 - 试验（vc2283–2287）：放宽版本门限到 8.0.80/8.0.81、8.0.81 用 y85.f3 → `文章广告已挂载 controller=y85.f3`；`finishHook`(p) 会触发（__tmpl__ URL），`onResume` 可拿到文章 URL（isArticle=true）→ dispatch → evaluateJavascript 调用。
 - 未解决：evaluateJavascript 后**未收到 ValueCallback 回执**（文章检查=0）；vc2286 曾见 onResume 后 150ms 又有 __tmpl__ URL 的 finishHook 导致 rememberPage 删除 state（竞态）。vc2287 加 keepState 后回执仍未来；原因待查（可能 evaluate 方法在 8.0.81 上不同/JS 回调路径变化）。
 - 当前源码已回退试验改动（诊断日志含 AdFeatureLog capture 等全部回退），仅留本条记录。
+
+### vc2289–2293 自动抢红包：8.0.81 netQueue 误选 NetSceneQueueTracker（2026-12-19 14:02–14:31）
+- 真机入站红包（用户多次测试）链路：`AddMsgHook fired class=ci5.k4` → `dispatchAddMsg type=49 redPacket=true` → `observe.onMessageReceived kind=red_packet` → `processDetected enabled=true` → `accepted mode=1 delay=0` → trySilentReceive → 构造 n6 请求 → `静默收包 count=1` → 3 次 `收红包响应超时`。**n6.onGYNetEnd 回调从未触发**（recvCallback = 0）。
+- 根因：8.0.81 的 `DexFinderQueue.collectKnown` 没有对应类名 → anchor 候选命中 `c71.b0`。该类的字符串是 `MicroMsg.NetSceneQueueTracker` / `#onEnqueueNetScene:` / `#onDequeueNetScene:`，是**队列跟踪器**；`a(o1)V`/`b(o1)V` 只做 tracker 通知，不入队。`send()` 调 void 方法被 normalizeSendResult 当成成功 → 请求根本没发出。
+- 修复：`DexFinderQueue.collectKnown` 加 `com.tencent.mm.modelbase.t1`（含 `doSceneImp`、`waitingQueue_size`、`On doscene  mmcgi`；方法 `g(o1)Z`、`h(o1,I)Z`、`d(o1)V`、`onSceneEnd(...,o1)`）；`NETWORK_QUEUE_LOCATOR_VERSION` 3→4 让旧 c71.b0 缓存失效重解析。
+- 真机 vc2292：`网络队列解析: class=com.tencent.mm.modelbase.t1 candidates=3 resolved=true` → `Hook成功: com.tencent.mm.modelbase.t1 methods=3` → 14:29:13.967 `recvCallback fired retcode 0` → `收红包响应: sendid=... timingId=...` → `拆红包请求已发送` → `拆红包完成: amount=0.01` → 截图「你领取了追梦赤子心的红包」；自动回复/自动祝福默认关 → 正确跳过。
+- vc2293 干净版（无诊断）复验：`Hook成功: com.tencent.mm.modelbase.t1 methods=3`，日志无 RedPacketDiag/verbose 残留。

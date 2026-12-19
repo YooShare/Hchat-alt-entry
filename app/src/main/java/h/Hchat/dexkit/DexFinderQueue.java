@@ -158,6 +158,7 @@ final class DexFinderQueue {
     static void collectKnown(List<Class<?>> candidates, ClassLoader classLoader) {
         String[] names = {
                 "com.tencent.mm.modelbase.s1",
+                "com.tencent.mm.modelbase.t1",
                 "tk0.j1",
                 "gp0.j1",
                 "com.tencent.mm.modelbase.r1",
