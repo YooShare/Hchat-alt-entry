@@ -2096,6 +2096,7 @@ DexClub 横向核验如下，表内混淆名称仅作 APK 证据，运行时代�
 
 ## 标签分组（2026-09-29）
 
+- 公众号标签合并（2026-12-19）：公众号标签不再逐条列出订阅号会话，改为显示微信原生「公众号」聚合入口（`officialaccounts`），并过滤 `parentRef='officialaccounts'` 的公众号子行。`service_officialaccounts` 的服务号子行和其它 official 行（如 verifyFlag!=0 的 weixin）保持原样。8.0.81 实测：南京日报/看看新闻Knews `parentRef=officialaccounts`、`verifyFlag=1048`；京东白条 `parentRef=service_officialaccounts`、`verifyFlag=24`；`officialaccounts` 聚合行 `parentRef=null`、`type=33`。SQL predicate 与内存 `accepts()` 同此规则（accepts 新增 parentRef 参数；8.0.81 主路径走 SQL，可见性回调的 ContentValues 只有 digest/username/rowid/content，不含 parentRef）。
 - “增强分组”下新增首页顶栏标签分组，内置全部、未读、群聊、私聊、公众号和自定义会话类型；自定义标签使用现有会话选择器保存真实会话 ID，最多保留 20 个标签。每个标签可选择只显示名称、只显示图标或图标与名称，并支持符号和系统图片图标。
 - 标签栏挂载在首页所属控制器的 `id/jlt` 内容层，保留原生首页根视图和标题层级；查询 Hook 安装失败时仍显示标签栏，筛选能力在 Hook 补装成功后启用。标签只改写首页查询投影，不修改 `rconversation.parentRef`、公众号消息记录或聊天数据。旧版首页的根查询和新版分页对象都在查询构造阶段追加条件，避免分页后过滤造成漏会话；查询重写会跟随 `rconversation` 的表别名，并兼容没有 `WHERE` 的原生查询，同时保留排序、分页和尾部子句。切换标签后的刷新合并为短时间内一次。未读条件同时检查普通未读和免打扰未读，群聊识别 `@chatroom` / `@im.chatroom`，公众号识别 `gh_` 与 `rcontact.verifyFlag`。
 - 首页 UI Hook 在主进程 `Application.onCreate` 完成后、后台 `Hchat-Init` 启动前注册，不等待完整 DexKit 初始化；完整功能初始化后为已登记首页加载配置和渲染标签。`getLayoutView()` 返回时根尚未加入控制器则延后挂载，返回首页时按 `MainUI` 的唯一 `MainUIView` 类型实例字段读取现有根视图并补挂。重复恢复不重复添加，根重建或迁移到另一内容层时清理旧标签。不能为了补挂再次调用 `getLayoutView()`，它会新建首页；也不能把旧根写回新一次布局的返回值。九版均具体实现 `getLayoutView/onResume/onDestroy`，8.0.78 的根字段为 `H`、其余八个目标版本为 `G`；运行时只按字段类型定位。

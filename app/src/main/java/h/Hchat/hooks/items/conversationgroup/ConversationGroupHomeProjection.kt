@@ -306,7 +306,7 @@ internal object ConversationGroupHomeProjection {
                         val contactValues = nativeContact?.let { KavaReflector.invokeMethod(it, "convertTo") } as? android.content.ContentValues
                         param.result = filter.accepts(values.getAsString("username").orEmpty(),
                             values.getAsInteger("unReadCount") ?: 0, values.getAsInteger("unReadMuteCount") ?: 0,
-                            contactValues?.getAsInteger("verifyFlag") ?: 0)
+                            contactValues?.getAsInteger("verifyFlag") ?: 0, values.getAsString("parentRef"))
                         return
                     }
                     val hidden = hiddenIds()

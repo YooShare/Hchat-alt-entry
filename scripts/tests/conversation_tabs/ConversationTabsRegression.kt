@@ -66,5 +66,15 @@ fun main() {
     expect(all.query(original) == original, "all tab leaves native SQL untouched")
     expect(all.rootWhere("parentRef IS NULL") == "parentRef IS NULL", "all tab leaves root predicate untouched")
 
+    val official = ConversationTabFilter(ConversationTab("o", "公众号", ConversationTabKind.OFFICIAL))
+    expect(official.accepts("officialaccounts", 0, 0, 0, null), "official aggregate entry matches 公众号 tab")
+    expect(!official.accepts("gh_sub", 0, 0, 1048, "officialaccounts"), "subscription accounts fold into the aggregate")
+    expect(official.accepts("gh_service", 0, 0, 24, "service_officialaccounts"), "service account rows stay visible")
+    expect(official.accepts("weixin", 0, 0, 56, null), "other official rows stay visible")
+    val officialSql = official.query("SELECT username FROM rconversation WHERE parentRef IS NULL ORDER BY conversationTime DESC LIMIT 20")
+    expect("rconversation.username='officialaccounts'" in officialSql, "official tab includes the native aggregate row")
+    expect("COALESCE(rconversation.parentRef,'')<>'officialaccounts'" in officialSql, "official tab hides subscription child rows")
+    expect("service_officialaccounts" in officialSql, "official tab keeps service account folders")
+    expect("rconversation.username NOT GLOB 'wxid_hchat_group_*'" in officialSql, "official tab still hides virtual groups")
     println("ConversationTabs: $checks checks passed")
 }

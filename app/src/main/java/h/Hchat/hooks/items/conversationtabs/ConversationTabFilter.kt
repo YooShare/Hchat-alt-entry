@@ -15,23 +15,30 @@ internal class ConversationTabFilter(val tab: ConversationTab) {
         val group = "($user LIKE '%@chatroom' OR $user LIKE '%@im.chatroom')"
         val official = "($user GLOB 'gh_*' OR EXISTS (SELECT 1 FROM rcontact AS hchat_tab_contact " +
             "WHERE hchat_tab_contact.username=$user AND hchat_tab_contact.verifyFlag!=0))"
-        return when (tab.kind) {
+        // 公众号标签把订阅号合并成微信原生的「公众号」聚合入口（officialaccounts）：
+        // 只显示聚合行，隐藏 parentRef=officialaccounts 的公众号子行；服务号子行与其它 official 行不变。
+        val officialAggregate = "($user='officialaccounts' OR ($official AND COALESCE($qualifier.parentRef,'')<>'officialaccounts'))"
+        val base = when (tab.kind) {
             ConversationTabKind.ALL -> "1"
             ConversationTabKind.UNREAD -> "($qualifier.unReadCount>0 OR $qualifier.unReadMuteCount>0)"
             ConversationTabKind.GROUP -> group
             ConversationTabKind.PRIVATE -> "NOT $group AND NOT $official AND $user NOT IN (${inList(system)})"
-            ConversationTabKind.OFFICIAL -> official
+            ConversationTabKind.OFFICIAL -> officialAggregate
             ConversationTabKind.CUSTOM -> if (tab.conversationIds.isEmpty()) "0" else
                 "$user IN (${inList(tab.conversationIds)})"
-        }.let { if (!active) it else "($it) AND $user NOT GLOB 'wxid_hchat_group_*' " +
-            "AND $user NOT IN (${inList(containers)})" }
+        }
+        if (!active) return base
+        val excluded = if (tab.kind == ConversationTabKind.OFFICIAL) containers - "officialaccounts" else containers
+        return "($base) AND $user NOT GLOB 'wxid_hchat_group_*' AND $user NOT IN (${inList(excluded)})"
     }
 
     val predicate: String = predicateFor("rconversation")
 
-    fun accepts(username: String, unread: Int, mutedUnread: Int, verifyFlag: Int): Boolean {
+    fun accepts(username: String, unread: Int, mutedUnread: Int, verifyFlag: Int, parentRef: String? = null): Boolean {
         if (!active) return true
-        if (username.startsWith("wxid_hchat_group_") || username in containers) return false
+        val isOfficialAggregate = tab.kind == ConversationTabKind.OFFICIAL && username == "officialaccounts"
+        if (username.startsWith("wxid_hchat_group_")) return false
+        if (username in containers && !isOfficialAggregate) return false
         val isGroup = username.endsWith("@chatroom") || username.endsWith("@im.chatroom")
         val isOfficial = username.startsWith("gh_") || verifyFlag != 0
         return when (tab.kind) {
@@ -39,7 +46,7 @@ internal class ConversationTabFilter(val tab: ConversationTab) {
             ConversationTabKind.UNREAD -> unread > 0 || mutedUnread > 0
             ConversationTabKind.GROUP -> isGroup
             ConversationTabKind.PRIVATE -> !isGroup && !isOfficial && username !in system
-            ConversationTabKind.OFFICIAL -> isOfficial
+            ConversationTabKind.OFFICIAL -> isOfficialAggregate || (isOfficial && parentRef != "officialaccounts")
             ConversationTabKind.CUSTOM -> username in tab.conversationIds
         }
     }
