@@ -273,6 +273,7 @@ internal fun ConversationGroupListPage(
     onOpen: (ConversationGroup) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
+    var showEnableWarning by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scrollBehavior = MiuixScrollBehavior()
     val flattened = remember(groups) { flattenConversationGroups(groups) }
@@ -309,7 +310,10 @@ internal fun ConversationGroupListPage(
                         checked = enabled,
                         title = "聊天分组",
                         summary = if (enabled) "已归拢会话从微信首页隐藏" else "分组配置保留，会话恢复在微信首页显示",
-                        onCheckedChange = onEnabledChange
+                        onCheckedChange = { checked ->
+                            // 开启前先提示聊天分组存在尚未解决的问题，确认后才真正开启。
+                            if (checked) showEnableWarning = true else onEnabledChange(false)
+                        }
                     )
                     InsetDivider()
                     ActionRow(
@@ -346,6 +350,42 @@ internal fun ConversationGroupListPage(
                 }
             }
         }
+    }
+    if (showEnableWarning) {
+        WindowDialog(
+            show = true,
+            title = "开启聊天分组？",
+            onDismissRequest = { showEnableWarning = false },
+            content = {
+                Column {
+                    Text(
+                        text = "聊天分组目前存在已知问题，尚未解决，开启后可能影响使用。确定仍要开启吗？",
+                        color = MiuixTheme.colorScheme.onSurface,
+                        fontSize = 14.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = { showEnableWarning = false },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                        TextButton(
+                            text = "仍要开启",
+                            onClick = {
+                                showEnableWarning = false
+                                onEnabledChange(true)
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColorsPrimary()
+                        )
+                    }
+                }
+            }
+        )
     }
 }
 
