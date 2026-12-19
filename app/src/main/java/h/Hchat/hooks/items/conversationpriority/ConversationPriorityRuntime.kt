@@ -48,8 +48,11 @@ internal class ConversationPriorityRuntime(
         ConversationPriorityStore.load(context.hostContext())
         val comparatorInstalled = installComparator()
         val menuInstalled = installMenu()
-        if (comparatorInstalled && menuInstalled) installed = true
-        if (comparatorInstalled) {
+        // 8.0.81 已无满足条件的 compareTo 比较器；改用主列表 SQL 优先级排序 + MvvmList 重排。
+        val sqlPathInstalled = if (!comparatorInstalled) installSqlPriorityPath() else false
+        val sortInstalled = comparatorInstalled || sqlPathInstalled
+        if (sortInstalled && menuInstalled) installed = true
+        if (sortInstalled) {
             for (delay in longArrayOf(1200L, 3000L)) {
                 main.postDelayed({
                     ConversationPriorityStore.ensureLoaded(context.hostContext())
@@ -57,7 +60,7 @@ internal class ConversationPriorityRuntime(
                 }, delay)
             }
         }
-        return comparatorInstalled && menuInstalled
+        return sortInstalled && menuInstalled
     }
 
     fun destroy() {
@@ -99,6 +102,158 @@ internal class ConversationPriorityRuntime(
         })
         true
     }.onFailure { logger("会话优先级比较器 Hook 安装失败", it) }.getOrDefault(false)
+
+    // ===== 8.0.81：SQL 优先级排序 + MvvmList 重排（替代已不存在的 compareTo 比较器） =====
+
+    private fun installSqlPriorityPath(): Boolean {
+        var sqlHooks = 0
+        for (name in SQL_WRAPPER_CLASSES) {
+            val clazz = runCatching { context.hostClassLoader().loadClass(name) }.getOrNull() ?: continue
+            val method = KavaReflector.declaredMethods(clazz).firstOrNull { m ->
+                m.name == "C" && m.parameterCount == 2 &&
+                    m.parameterTypes[0] == String::class.java &&
+                    m.parameterTypes[1] == Array<String>::class.java &&
+                    m.returnType.name == "android.database.Cursor"
+            } ?: continue
+            if (hook(method, object : HookCallback {
+                    override fun before(param: HookParam) { rewritePrioritySql(param) }
+                })) sqlHooks++
+        }
+        if (sqlHooks == 0) {
+            logger("会话优先级 SQL Hook 未安装（SQL_WRAPPER_CLASSES 无匹配）", null)
+            return false
+        }
+        val ctorHook = installSelectSqlCtorHook()
+        val reorderInstalled = installMvvmNotifyReorder()
+        logger("会话优先级 SQL 路径安装: sqlHooks=" + sqlHooks + " ctorHook=" + ctorHook + " reorder=" + reorderInstalled, null)
+        return true
+    }
+
+    private fun installSelectSqlCtorHook(): Boolean {
+        val expected = arrayOf(
+            String::class.java,
+            Array<String>::class.java,
+            Long::class.javaPrimitiveType!!,
+            Boolean::class.javaPrimitiveType!!,
+            Boolean::class.javaPrimitiveType!!
+        )
+        val candidates = runCatching {
+            context.dexKitBridge().findClass(FindClass().apply {
+                matcher(ClassMatcher().apply {
+                    usingStrings(listOf("MicroMsg.Sql.SelectSql", "explainQueryPlanSql: "))
+                })
+            }).asSequence()
+                .mapNotNull { KavaReflector.loadClass(it.name, context.hostClassLoader()) }
+                .flatMap { KavaReflector.declaredConstructors(it).asSequence() }
+                .filter { it.parameterTypes.contentEquals(expected) }
+                .distinctBy { it.declaringClass.name }
+                .toList()
+        }.getOrElse { logger("会话优先级 SelectSql 构造器定位失败", it); emptyList() }
+        if (candidates.isEmpty()) {
+            logger("会话优先级 SelectSql 构造器未找到", null)
+            return false
+        }
+        var installed = 0
+        for (ctor in candidates) {
+            val ok = runCatching {
+                HookRegistry.get().hook(ctor, object : HookCallback {
+                    override fun before(param: HookParam) { rewritePrioritySql(param) }
+                })
+                true
+            }.getOrElse { logger("会话优先级 SelectSql Hook 失败", it); false }
+            if (ok) installed++
+        }
+        logger("会话优先级 SelectSql ctor hooks=" + installed, null)
+        return installed > 0
+    }
+    private fun rewritePrioritySql(param: HookParam) {
+        val sql = param.args?.getOrNull(0) as? String ?: return
+        val rewritten = addPriorityOrderSql(sql) ?: return
+        param.args[0] = rewritten
+    }
+
+    private fun addPriorityOrderSql(sql: String): String? {
+        val priorities = ConversationPriorityStore.current()
+        if (priorities.isEmpty()) return null
+        if (!sql.contains("rconversation", ignoreCase = true)) return null
+        val positive = priorities.filterValues { it > 0 }.entries.sortedByDescending { it.value }
+        if (positive.isEmpty()) return null
+        val case = buildString {
+            append("CASE rconversation.username")
+            for ((talker, value) in positive) {
+                append(" WHEN '").append(talker.replace("'", "''")).append("' THEN ").append(value)
+            }
+            append(" ELSE 0 END")
+        }
+        val order = "order by (rconversation.flag & $PINNED_FLAG) desc, $case desc, rconversation.conversationTime desc"
+        val withTime = ORDER_BY_WITH_TIME.find(sql)
+        if (withTime != null) return sql.replaceRange(withTime.range, order)
+        val flagOnly = ORDER_BY_FLAG_ONLY.find(sql) ?: return null
+        return sql.replaceRange(flagOnly.range, order)
+    }
+
+    private fun installMvvmNotifyReorder(): Boolean {
+        val clazz = runCatching { context.hostClassLoader().loadClass("zt5.a1") }.getOrNull() ?: return false
+        val method = KavaReflector.declaredMethods(clazz).firstOrNull {
+            it.name == "notifyDataSetChanged" && it.parameterCount == 0
+        } ?: return false
+        return hook(method, object : HookCallback {
+            override fun before(param: HookParam) { reorderMvvmList(param.thisObject) }
+        })
+    }
+
+    private fun reorderMvvmList(host: Any?) {
+        host ?: return
+        val priorities = ConversationPriorityStore.current()
+        if (priorities.isEmpty()) return
+        val mvvm = fieldValue(host, "q") ?: return
+        @Suppress("UNCHECKED_CAST")
+        val list = fieldValue(mvvm, "o") as? MutableList<Any?> ?: return
+        if (list.isEmpty()) return
+        val sorted = list.sortedWith { a, b -> compareRank(rankOf(a, priorities), rankOf(b, priorities)) }
+        if (sorted.indices.any { sorted[it] !== list[it] }) {
+            list.clear()
+            list.addAll(sorted)
+        }
+    }
+
+    private fun userOf(item: Any?): String {
+        item ?: return "?"
+        val conv = fieldValue(item, "d") ?: return "?"
+        val fromMethod = runCatching { conv.javaClass.getMethod("e1").invoke(conv) as? String }.getOrNull()
+        return fromMethod ?: fieldValue(conv, "field_username") as? String ?: "?"
+    }
+
+    private fun rankOf(item: Any?, priorities: Map<String, Int>): LongArray {
+        item ?: return longArrayOf(-1, -1, -1)
+        val conv = fieldValue(item, "d") ?: return longArrayOf(-1, -1, -1)
+        val user = userOf(item)
+        val flag = (fieldValue(conv, "field_flag") as? Number)?.toLong() ?: 0L
+        val time = (fieldValue(conv, "field_conversationTime") as? Number)?.toLong() ?: 0L
+        val pinned = if ((flag and PINNED_FLAG) != 0L) 1L else 0L
+        return longArrayOf(pinned, (priorities[user] ?: 0).toLong(), time)
+    }
+
+    private fun compareRank(a: LongArray, b: LongArray): Int {
+        for (i in a.indices) {
+            if (a[i] != b[i]) return if (a[i] > b[i]) -1 else 1
+        }
+        return 0
+    }
+
+    private fun fieldValue(host: Any?, name: String): Any? {
+        if (host == null) return null
+        var c: Class<*>? = host.javaClass
+        while (c != null && c != Any::class.java) {
+            try {
+                val f = c.getDeclaredField(name)
+                f.isAccessible = true
+                return f.get(host)
+            } catch (_: Throwable) {}
+            c = c.superclass
+        }
+        return null
+    }
 
     private fun applyPriorityOrder(param: HookParam) {
         if (!ConversationPriorityStore.enabled(context.hostContext())) return
@@ -286,5 +441,8 @@ internal class ConversationPriorityRuntime(
     private companion object {
         const val MENU_ITEM_ID = 0x48435052
         const val PINNED_FLAG = 1L shl 62
+        private val SQL_WRAPPER_CLASSES = arrayOf("ym5.d0", "ym5.b0", "md3.l")
+        private val ORDER_BY_WITH_TIME = Regex("(?i)order\\s+by\\s+flag\\s+desc\\s*,\\s*conversationTime\\s+desc")
+        private val ORDER_BY_FLAG_ONLY = Regex("(?i)order\\s+by\\s+flag\\s+desc\\b")
     }
 }

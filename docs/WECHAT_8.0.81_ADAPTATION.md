@@ -11,7 +11,7 @@
 | 功能 | 微光 8.0.81 hook 点 / 参考 | 本项目现状（8.0.81 日志） | 适配状态 |
 | --- | --- | --- | --- |
 | 防撤回 `anti_recall` | `o61.u.d(String,long,p0,String,String,String)V`；sysmsg 插入 `e24.l.a(String,String,String)V` | 12:39 起安装成功（messageStorage=true，找到补丁后 `j9.ie(long,i9)`）；vc2276 干净版复验 ok=true。真实撤回行为未复测 | 已修（vc2276） |
-| 会话优先级排序 `conversation_priority` | `el5.k0.C` 查询插入优先级；`MvvmList.o` notify 前重排 | 多次安装失败 | 待适配 |
+| 会话优先级排序 `conversation_priority` | 8.0.81 已无 comparator 类（带 compareTo(Object) 的类无会话字段）。改：主列表 SelectSql 构造器 `(String,String[],long,bool,bool)` 改写 ORDER BY + `zt5.a1.notifyDataSetChanged` 前 MvvmList 重排 + `ym5.d0/b0/md3.l.C` | vc2280–2282：SQL 路径 `sqlHooks=3 ctorHook=true reorder=true` → done ok=true；设「萍萍」=10 后它跃居非置顶首位；设 0 → 「已恢复默认排序」。子开关默认关（本次测试时打开） | 已修（vc2282） |
 | 首页文字颜色 `home_text_color` | 8.0.81 LayoutInflater.Factory2 实为 `com.tencent.mm.ui.pd`（`kd` 已不是） | vc2278：`knownLayoutInflaterFactory` 支持 kd/pd，`home_text_color done ok=true` | 已修（vc2278） |
 | 僵尸粉检测 `zombie_check` | 8.0.81 补丁后 `remittance.model.r0` 构造器 31 参（旧条件只认 29/30） | vc2277：放宽 `isProbeConstructor` 到 31 参 → `zombie_check done ok=true` | 已修（vc2277） |
 | 新好友自动备注 `auto_friend_remark` | 微光无对应功能 | 启动早期 `verifyUserClass 未定位` 后重试成功：`安装完成 hooks=1 class=kg5.r3`（13 个进程均有成功，非失败） | 正常（无需改） |
@@ -79,3 +79,12 @@
 - vc2277 `6.7.10-zombiefix-test`：`ZombieCheckFeature.isProbeConstructor` 接受 31 参（0–29 同旧版 + 末尾 String）；`zombie_check done ok=true`。
 - vc2278 `6.7.10-hometextfix-test`：`HomeTextColorFeature.knownLayoutInflaterFactory` 先试 kd 再试 pd；`home_text_color done ok=true`。
 - FriendRemark 的 `verifyUserClass 未定位` 仅为启动早期重试，稍后 `安装完成 hooks=1 class=kg5.r3`（此前各版本都如此）→ 并非失败。
+
+### vc2280–2282 会话优先级 SQL 路线（2026-12-19 12:54–13:01）
+- 根因：8.0.81 没有满足 `installComparator` 条件的类（DexSQL：有 compareTo(Object):int 的类没有一个有会话字段；带 l4 类型字段的只有 2 个非 comparator 类）。
+- 修复：comparator 失败时走 SQL 路线：
+  - 主列表 `MicroMsg.Sql.SelectSql` 的构造器 (String,String[],long,boolean,boolean) before 改写 `order by flag desc, conversationTime desc` → `order by (flag & 1<<62) desc, CASE username ... END desc, conversationTime desc`；
+  - `zt5.a1.notifyDataSetChanged` before 对 MvvmList.o 重排（item.d → e1() / field_flag / field_conversationTime）；
+  - 另 hook `ym5.d0 / ym5.b0 / md3.l` 的 `C(String,String[])`。
+- 真机：设「萍萍」优先级 10 → 重启后顺序 追梦赤子心/文件传输助手/陈/秋艳 → 萍萍 → 公众号/服务号/郭诏鹏…（原 秋艳/陈 置顶内顺序对调，按 conversationTime tiebreak）；设 0 → toast「已恢复默认排序」且顺序恢复（秋艳→陈，郭诏鹏→萍萍）。
+- 子开关「长按会话设置优先级」默认 false，本次测试时打开。
