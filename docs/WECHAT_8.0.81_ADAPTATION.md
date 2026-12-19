@@ -15,7 +15,7 @@
 | 首页文字颜色 `home_text_color` | 8.0.81 LayoutInflater.Factory2 实为 `com.tencent.mm.ui.pd`（`kd` 已不是） | vc2278：`knownLayoutInflaterFactory` 支持 kd/pd，`home_text_color done ok=true` | 已修（vc2278） |
 | 僵尸粉检测 `zombie_check` | 8.0.81 补丁后 `remittance.model.r0` 构造器 31 参（旧条件只认 29/30） | vc2277：放宽 `isProbeConstructor` 到 31 参 → `zombie_check done ok=true` | 已修（vc2277） |
 | 新好友自动备注 `auto_friend_remark` | 微光无对应功能 | 启动早期 `verifyUserClass 未定位` 后重试成功：`安装完成 hooks=1 class=kg5.r3`（13 个进程均有成功，非失败） | 正常（无需改） |
-| 公众号文章广告 `ArticleAds` | 微光无对应功能 | 「当前仅核对微信 8.0.80，检测到 8.0.81」→ 主动跳过 | 待适配 |
+| 公众号文章广告 `ArticleAds` | 微光无对应功能；8.0.81 控制器 `y85.f3`（p(WebView,String)V，含 `WebView-Trace onPageFinished#`），8.0.80 是 `plugin.webview.core.f3` | 锚点已确认；vc2283–2287 试验：版本门限放开+y85.f3 后挂载成功、onResume 识别文章 URL、dispatch evaluateJavascript 被调用；但未收到脚本回执（文章检查）。曾观察到文章 onResume 后 ~150ms 又回调 `__tmpl__` URL 的 finishHook → state 被移除（keepState 尝试后仍未收到回执）→ 试验改动已回退 | 进行中（未修） |
 | 聊天工具栏 `chat_toolbar` | 微光无对应功能 | vc2275 起安装恢复 `done ok=true`（行为未复测） | 已修安装（vc2276 复验） |
 | DexKit 定位域 SnsLocators | — | `locate.miss: domain=SnsLocators` | 待核对 |
 | DexKit 定位域 ChatLocators | — | `locate.miss: domain=ChatLocators` | 待核对 |
@@ -88,3 +88,9 @@
   - 另 hook `ym5.d0 / ym5.b0 / md3.l` 的 `C(String,String[])`。
 - 真机：设「萍萍」优先级 10 → 重启后顺序 追梦赤子心/文件传输助手/陈/秋艳 → 萍萍 → 公众号/服务号/郭诏鹏…（原 秋艳/陈 置顶内顺序对调，按 conversationTime tiebreak）；设 0 → toast「已恢复默认排序」且顺序恢复（秋艳→陈，郭诏鹏→萍萍）。
 - 子开关「长按会话设置优先级」默认 false，本次测试时打开。
+
+### ArticleAds 8.0.81 锚点发现（进行中，未提交代码）
+- 8.0.81 的 `plugin.webview.core.f3` 已不在；对应类为 `y85.f3`：`p(Lcom/tencent/xweb/WebView;Ljava/lang/String;)V`，方法字符串含 `WebView-Trace onPageFinished#`、`WebViewRenderReporter.onPageStart failed`（与 8.0.80 f3 一致）。
+- 试验（vc2283–2287）：放宽版本门限到 8.0.80/8.0.81、8.0.81 用 y85.f3 → `文章广告已挂载 controller=y85.f3`；`finishHook`(p) 会触发（__tmpl__ URL），`onResume` 可拿到文章 URL（isArticle=true）→ dispatch → evaluateJavascript 调用。
+- 未解决：evaluateJavascript 后**未收到 ValueCallback 回执**（文章检查=0）；vc2286 曾见 onResume 后 150ms 又有 __tmpl__ URL 的 finishHook 导致 rememberPage 删除 state（竞态）。vc2287 加 keepState 后回执仍未来；原因待查（可能 evaluate 方法在 8.0.81 上不同/JS 回调路径变化）。
+- 当前源码已回退试验改动（诊断日志含 AdFeatureLog capture 等全部回退），仅留本条记录。
