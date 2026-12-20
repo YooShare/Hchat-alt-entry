@@ -56,6 +56,8 @@ public class DexFinder {
     private static final boolean VERBOSE = false;
     private final DexKitBridge dexKit;
     private final ClassLoader classLoader;
+
+    public ClassLoader getClassLoader() { return classLoader; }
     private final SharedPreferences cachePrefs;
     private final DexCacheSerializer cacheSerializer;
     private final String runtimeCacheKey;

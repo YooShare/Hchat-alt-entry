@@ -98,6 +98,9 @@ private class GameEmojiRuntime(
                 })
             }
             installed = true
+            h.Hchat.utils.HLog.d(
+                "[Hchat:GameEmoji] 已安装游戏表情发送hook: " + methods.joinToString(",") { it.declaringClass.name + "#" + it.name }
+            )
             true
         }.getOrElse {
             emojiFields = emptyMap()
@@ -117,6 +120,12 @@ private class GameEmojiRuntime(
         // 聊天窗口表情发送组件（8.0.80 由 component.sm/wm 调用）。
         val chatSender = KavaReflector.loadClass("com.tencent.mm.ui.chatting.k8", loader)
         chatSender?.let { sender ->
+            KavaReflector.declaredMethods(sender).filter { method ->
+                method.parameterTypes.size == 1 && isEmojiInfoType(method.parameterTypes[0])
+            }.forEach(::add)
+        }
+        // 8.0.81 聊天窗口表情发送组件改为 chatting.l8 的 b/d(IEmojiInfo)。
+        KavaReflector.loadClass("com.tencent.mm.ui.chatting.l8", loader)?.let { sender ->
             KavaReflector.declaredMethods(sender).filter { method ->
                 method.parameterTypes.size == 1 && isEmojiInfoType(method.parameterTypes[0])
             }.forEach(::add)

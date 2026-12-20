@@ -51,6 +51,7 @@ private class AutoOriginalImageRuntime(
 
     fun install(): Boolean {
         var installed = 0
+        installed += installPickerArgumentHook()
         TARGET_CLASSES.forEach { className ->
             val clazz = KavaReflector.loadClass(className, context.hostClassLoader()) ?: return@forEach
             val method = KavaReflector.findDeclaredMethod(clazz, "onCreate", Bundle::class.java)
@@ -67,6 +68,29 @@ private class AutoOriginalImageRuntime(
         return installed > 0
     }
 
+    /** 8.0.81 新 picker 不再读旧 Intent extra；原图勾选由 getInitialSendOriginal()Z 决定。 */
+    private fun installPickerArgumentHook(): Int {
+        val clazz = KavaReflector.loadClass(PICKER_ARGUMENTS_CLASS, context.hostClassLoader()) ?: return 0
+        val getter = KavaReflector.declaredMethods(clazz).firstOrNull { method ->
+            method.name == "getInitialSendOriginal" && method.parameterTypes.isEmpty()
+        } ?: return 0
+        if (Modifier.isAbstract(getter.modifiers) || getter.declaringClass.isInterface) return 0
+        if (hookedMethods.contains(getter)) return 1
+        return runCatching {
+            HookRegistry.get().hook(getter, object : HookCallback {
+                override fun before(param: HookParam) {
+                    if (prefs.getBoolean(AutoOriginalImageSettings.KEY_ENABLE, AutoOriginalImageSettings.DEFAULT_ENABLE)) {
+                        param.result = true
+                    }
+                }
+            })
+            hookedMethods.add(getter)
+            1
+        }.getOrElse {
+            HLog.e("$TAG 安装新 picker 原图 Hook 失败", it)
+            0
+        }
+    }
     private fun hookMethod(method: Method): Boolean {
         if (Modifier.isAbstract(method.modifiers) || method.declaringClass.isInterface) {
             return false
@@ -104,6 +128,8 @@ private class AutoOriginalImageRuntime(
     companion object {
         private const val TAG = "[Hchat:AutoOriginalImage]"
         private const val CHAT_SOURCE_TYPE = 3
+        private const val PICKER_ARGUMENTS_CLASS =
+            "com.tencent.mm.plugin.picker.scene.chatting.ChattingLocalMediaPickerFeatureArguments"
         private val TARGET_CLASSES = listOf(
             "com.tencent.mm.plugin.gallery.ui.AlbumPreviewUI",
             "com.tencent.mm.plugin.gallery.ui.ImagePreviewUI"

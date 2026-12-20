@@ -459,6 +459,11 @@ public final class WeChatMessageApi {
             log("上传步数失败: step无效");
             return false;
         }
+        Boolean direct = uploadDeviceStepDirect(step);
+        if (direct != null && direct) {
+            log("上传步数(直接调用)成功: step=" + step);
+            return true;
+        }
         if (dexFinder == null || dexFinder.uploadDeviceStepCtor == null || networkDispatcher == null) {
             log("上传步数失败: API未就绪");
             return false;
@@ -484,6 +489,49 @@ public final class WeChatMessageApi {
         }
     }
 
+    /** 8.0.81：微光同款直调 sport.model.d.d(J)Z / f.c(J)Z；返回 null 表示不可用/异常，走原 NetScene 路径。 */
+    private Boolean uploadDeviceStepDirect(long step) {
+        if (dexFinder == null) return null;
+        ClassLoader loader = dexFinder.getClassLoader();
+        if (loader == null) return null;
+        try {
+            Class<?> dClass = KavaReflector.loadClass("com.tencent.mm.plugin.sport.model.d", loader);
+            if (dClass == null) return null;
+            Object dInstance = null;
+            try {
+                Class<?> holder = KavaReflector.loadClass("ir4.r", loader);
+                if (holder != null) {
+                    Object r = holder.getDeclaredConstructor().newInstance();
+                    Object value = KavaReflector.invokeMethod(r, "Rj");
+                    if (dClass.isInstance(value)) dInstance = value;
+                }
+            } catch (Throwable ignored) {}
+            if (dInstance == null) dInstance = dClass.getDeclaredConstructor().newInstance();
+            Method dMethod = KavaReflector.findMethodRecursive(dClass, "d", Long.TYPE);
+            if (dMethod != null) {
+                Object res = KavaReflector.invoke(dMethod, dInstance, step);
+                if (Boolean.TRUE.equals(res)) {
+                    h.Hchat.utils.HLog.d("[Hchat:StepModify] 步数直调成功: step=" + step + " via=sport.model.d");
+                    return Boolean.TRUE;
+                }
+            }
+            Class<?> fClass = KavaReflector.loadClass("com.tencent.mm.plugin.sport.model.f", loader);
+            if (fClass == null) return Boolean.FALSE;
+            Object fInstance = fClass.getDeclaredConstructor().newInstance();
+            Method fMethod = KavaReflector.findMethodRecursive(fClass, "c", Long.TYPE);
+            if (fMethod != null) {
+                Object res = KavaReflector.invoke(fMethod, fInstance, step);
+                if (Boolean.TRUE.equals(res)) {
+                    h.Hchat.utils.HLog.d("[Hchat:StepModify] 步数直调成功: step=" + step + " via=sport.model.f");
+                    return Boolean.TRUE;
+                }
+            }
+            return Boolean.FALSE;
+        } catch (Throwable t) {
+            log("上传步数直接调用异常: " + t.getMessage());
+            return null;
+        }
+    }
     public boolean sendPat(String talker, String pattedUser) {
         if (TextUtils.isEmpty(talker) || TextUtils.isEmpty(pattedUser)) {
             log("发送拍一拍失败: talker/pattedUser 为空");

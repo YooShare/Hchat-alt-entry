@@ -105,9 +105,15 @@ public final class WeChatVideoApi {
     }
 
     public boolean canSendSilently() {
-        return hostContext != null
+        return (hostContext != null
                 && dexFinder != null
-                && dexFinder.sendVideoTaskClass != null;
+                && dexFinder.sendVideoTaskClass != null) || hasC5VideoSender();
+    }
+
+    /** 8.0.81: iy5.c5.qk(...) 直接发送视频（同 ShowVideoUI onActivityResult 调用形状）。 */
+    private boolean hasC5VideoSender() {
+        if (hostContext == null) return false;
+        return KavaReflector.loadClass("iy5.c5", hostContext.getClassLoader()) != null;
     }
 
     public String resolvePathToken(String token) {
@@ -389,6 +395,9 @@ public final class WeChatVideoApi {
                 log("发送视频失败: 缩略图不可用");
                 return false;
             }
+            if (dexFinder == null || dexFinder.sendVideoTaskClass == null) {
+                return sendViaC5Qk(talker, videoPath, realThumbPath, videoDurationSeconds(videoPath));
+            }
             Object task = newTask();
             if (task == null) return false;
 
@@ -416,6 +425,50 @@ public final class WeChatVideoApi {
         }
     }
 
+    /** 8.0.81 视频发送：iy5.c5.qk(Context, talker, videoPath, thumbPath, 1, durationSec, true, false, "", null)。 */
+    private boolean sendViaC5Qk(String talker, String videoPath, String thumbPath, int durationSec) {
+        try {
+            Class<?> c5 = KavaReflector.loadClass("iy5.c5", hostContext.getClassLoader());
+            if (c5 == null) return false;
+            Method qk = null;
+            for (Method candidate : c5.getDeclaredMethods()) {
+                if ("qk".equals(candidate.getName()) && candidate.getParameterCount() == 10) {
+                    qk = candidate;
+                    break;
+                }
+            }
+            if (qk == null) { log("发送视频失败: iy5.c5.qk 未找到"); return false; }
+            qk.setAccessible(true);
+            Object instance = null;
+            try {
+                Class<?> holder = KavaReflector.loadClass("et3.w1", hostContext.getClassLoader());
+                if (holder != null) {
+                    for (Method candidate : holder.getDeclaredMethods()) {
+                        if ("a".equals(candidate.getName()) && candidate.getParameterCount() == 0
+                                && java.lang.reflect.Modifier.isStatic(candidate.getModifiers())) {
+                            candidate.setAccessible(true);
+                            instance = candidate.invoke(null);
+                            break;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+            if (instance == null) {
+                for (java.lang.reflect.Constructor<?> ctor : c5.getDeclaredConstructors()) {
+                    if (ctor.getParameterCount() == 0) { ctor.setAccessible(true); instance = ctor.newInstance(); break; }
+                }
+            }
+            if (instance == null) { log("发送视频失败: iy5.c5 无可用实例"); return false; }
+            Object[] args = new Object[] { hostContext, talker, videoPath, thumbPath, 1, durationSec, true, false, "", null };
+            qk.invoke(instance, args);
+            log("视频发送(8.0.81 c5.qk)已提交: talker=" + talker + " duration=" + durationSec);
+            return true;
+        } catch (Throwable e) {
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            log("发送视频(c5.qk)异常: " + cause.getClass().getName() + ": " + cause.getMessage());
+            return false;
+        }
+    }
     private void log(String message) {
         if (logger != null) logger.log("[WeChatVideoApi] " + message);
     }
