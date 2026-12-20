@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.media.MediaMetadataRetriever
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.MenuItem
 import android.view.View
 import android.widget.Toast
@@ -20,6 +21,7 @@ import h.Hchat.hooks.core.HookRegistry
 import h.Hchat.hooks.items.selectedmessages.SelectedMessageContactRepository
 import h.Hchat.hooks.items.selectedmessages.SelectedMessageSnapshot
 import h.Hchat.ui.miuix.VoiceForwardMiuixDialog
+import h.Hchat.ui.miuix.postAfterDialogClose
 import h.Hchat.utils.HLog
 import h.Hchat.utils.KavaReflector
 import java.io.File
@@ -115,13 +117,21 @@ internal class VideoToVoiceRuntime(
             toast(activity, "无法读取该视频消息")
             return
         }
+        HLog.d("$TAG handleClick: snapshot ok msgId=" + snapshot.msgId + " type=" + snapshot.type +
+            " imagePath=" + snapshot.imagePath + " retransmit=" + (snapshot.retransmit?.fileName ?: "") +
+            " videoDurSec=" + snapshot.videoDurationSeconds + "，提交解析任务")
         executor.execute {
+            val clickAt = SystemClock.elapsedRealtime()
             val videoPath = resolveVideoPath(snapshot)
+            HLog.d("$TAG resolveVideoPath 返回: path=" + videoPath + " cost_ms=" + (SystemClock.elapsedRealtime() - clickAt))
             if (videoPath.isBlank()) {
+                HLog.d("$TAG resolveVideoPath 为空 → toast 无法定位视频文件")
                 toastMain(activity, "无法定位视频文件，请先播放一次该视频")
                 return@execute
             }
+            val durationAt = SystemClock.elapsedRealtime()
             val durationMs = videoDurationMillis(videoPath, snapshot.videoDurationSeconds)
+            HLog.d("$TAG videoDurationMillis: " + durationMs + " cost_ms=" + (SystemClock.elapsedRealtime() - durationAt))
             if (durationMs <= 0) {
                 toastMain(activity, "视频没有可用的音频")
                 return@execute
@@ -130,18 +140,22 @@ internal class VideoToVoiceRuntime(
                 toastMain(activity, "视频超过 60 秒，微信语音最长支持 60 秒")
                 return@execute
             }
+            HLog.d("$TAG main.post → pickTargetAndSend")
             main.post { pickTargetAndSend(activity, videoPath, durationMs) }
         }
     }
 
     /** 转换前先让用户选择发送对象，不再直接发到当前聊天。 */
     private fun pickTargetAndSend(activity: Activity?, videoPath: String, durationMs: Int) {
+        HLog.d("$TAG pickTargetAndSend enter: activity=" + activity?.javaClass?.simpleName + " dur=" + durationMs)
         activity ?: return
         if (activity.isFinishing || activity.isDestroyed) return
         val deliver: (List<VoiceForwardMiuixDialog.ContactItem>) -> Unit = { contacts ->
+            HLog.d("$TAG deliver: contacts=" + contacts.size)
             if (contacts.isEmpty()) {
                 toast(activity, "没有可用联系人")
             } else {
+                HLog.d("$TAG showContacts 调用: contacts=" + contacts.size)
                 VoiceForwardMiuixDialog.showContacts(
                     activity = activity,
                     contacts = contacts,
@@ -167,23 +181,36 @@ internal class VideoToVoiceRuntime(
                 )
             }
         }
-        SelectedMessageContactRepository.cached(true)?.let {
-            deliver(it)
+        val cachedContacts = SelectedMessageContactRepository.cached(true)
+        HLog.d("$TAG 联系人缓存: " + (cachedContacts?.size ?: -1))
+        if (cachedContacts != null) {
+            deliver(cachedContacts)
             return
         }
+        HLog.d("$TAG showLoading 调用（即将向 decor 添加全屏 overlay）")
         val loading = VoiceForwardMiuixDialog.showLoading(
             activity = activity,
             onDismiss = {},
             title = "选择语音发送对象",
             message = "正在载入联系人..."
         )
+        HLog.d("$TAG showLoading 返回，提交 load(true)")
         executor.execute {
+            val loadAt = SystemClock.elapsedRealtime()
+            HLog.d("$TAG load(true) 开始")
             val result = runCatching { SelectedMessageContactRepository.load(true) }
+            HLog.d("$TAG load(true) 结束: ok=" + result.isSuccess + " n=" + result.getOrNull()?.size +
+                " cost_ms=" + (SystemClock.elapsedRealtime() - loadAt))
             main.post {
+                HLog.d("$TAG main.post: loading.close() 开始")
                 loading.close()
-                result.onSuccess(deliver).onFailure {
-                    logger("视频转语音载入联系人失败", it)
-                    toast(activity, "联系人列表不可用")
+                HLog.d("$TAG main.post: loading.close() 结束 → postAfterDialogClose 后 deliver")
+                // 关闭 loading 弹窗后先等一帧再显示联系人弹窗；同帧连续 show 会让界面卡死。
+                postAfterDialogClose(activity) {
+                    result.onSuccess(deliver).onFailure {
+                        logger("视频转语音载入联系人失败", it)
+                        toast(activity, "联系人列表不可用")
+                    }
                 }
             }
         }
@@ -205,18 +232,33 @@ internal class VideoToVoiceRuntime(
             .filter { it.isNotBlank() }
             .distinct()
         HLog.d("$TAG 视频路径候选: " + candidates.joinToString(","))
-        candidates.firstOrNull { File(it).isFile }?.let { return File(it).absolutePath }
-        val videos = WeChatApis.media()?.videos() ?: return ""
+        candidates.forEach { c -> HLog.d("$TAG 候选文件检查: " + c + " isFile=" + File(c).isFile) }
+        candidates.firstOrNull { File(it).isFile }?.let { HLog.d("$TAG 命中本地候选文件"); return File(it).absolutePath }
+        val videos = WeChatApis.media()?.videos()
+        HLog.d("$TAG videos api: " + (videos != null))
+        if (videos == null) return ""
         val resolved = candidates.firstNotNullOfOrNull { token ->
-            videos.resolvePathToken(token).takeIf { it.isNotBlank() && File(it).isFile }
+            val tokenAt = SystemClock.elapsedRealtime()
+            HLog.d("$TAG resolvePathToken 开始: token=" + token)
+            val p = videos.resolvePathToken(token)
+            HLog.d("$TAG resolvePathToken 返回: token=" + token + " path=" + p.take(200) +
+                " isFile=" + (p.isNotBlank() && File(p).isFile) + " cost_ms=" + (SystemClock.elapsedRealtime() - tokenAt))
+            p.takeIf { it.isNotBlank() && File(it).isFile }
         }
-        if (!resolved.isNullOrBlank()) return resolved
+        if (!resolved.isNullOrBlank()) { HLog.d("$TAG 本地路径解析命中: " + resolved); return resolved }
+        HLog.d("$TAG 本地无文件，开始 downloadVideo 尝试")
         // 视频未下载：按 CDN 信息下载到缓存目录后再转换。
         return candidates.firstNotNullOfOrNull { token -> downloadVideo(videos, token) }.orEmpty()
     }
 
     private fun downloadVideo(videos: WeChatVideoApi, token: String): String {
-        val info = runCatching { videos.resolveDownloadInfo(token) }.getOrNull() ?: return ""
+        val downloadAt = SystemClock.elapsedRealtime()
+        HLog.d("$TAG downloadVideo 开始: token=" + token)
+        val infoAt = SystemClock.elapsedRealtime()
+        val info = runCatching { videos.resolveDownloadInfo(token) }.getOrNull()
+        HLog.d("$TAG resolveDownloadInfo: null=" + (info == null) + " cost_ms=" + (SystemClock.elapsedRealtime() - infoAt) +
+            " md5=" + (info?.md5 ?: "") + " urlLen=" + (info?.cdnUrl?.length ?: 0) + " aesLen=" + (info?.aesKey?.length ?: 0))
+        if (info == null) return ""
         val url = info.cdnUrl
         val aesKey = info.aesKey
         if (url.isBlank() || aesKey.isBlank()) {
@@ -226,11 +268,12 @@ internal class VideoToVoiceRuntime(
         val dir = File(context.hostContext().cacheDir, "hchat_video").apply { mkdirs() }
         val name = info.md5.ifBlank { token.hashCode().toString() } + ".mp4"
         val target = File(dir, name)
-        if (target.isFile && target.length() > 0L) return target.absolutePath
+        if (target.isFile && target.length() > 0L) { HLog.d("$TAG downloadVideo 缓存已存在: " + target.absolutePath); return target.absolutePath }
         val latch = CountDownLatch(1)
         val result = java.util.concurrent.atomic.AtomicReference("")
         val callback = object : WeChatVideoApi.DownloadCallback {
             override fun onSuccess(file: File?) {
+                HLog.d("$TAG downloadCdn 回调 onSuccess: " + (file?.absolutePath ?: "null") + " size=" + (file?.length() ?: -1))
                 if (file != null && file.isFile && file.length() > 0L) result.set(file.absolutePath)
                 latch.countDown()
             }
@@ -240,11 +283,18 @@ internal class VideoToVoiceRuntime(
                 latch.countDown()
             }
         }
+        HLog.d("$TAG downloadCdn 提交: target=" + target.absolutePath)
+        val startAt = SystemClock.elapsedRealtime()
         val started = runCatching {
             videos.downloadCdn(info.md5, url, aesKey, target.absolutePath, callback)
         }.getOrDefault(false)
+        HLog.d("$TAG downloadCdn 返回: started=" + started + " cost_ms=" + (SystemClock.elapsedRealtime() - startAt))
         if (!started) return ""
-        latch.await(20, TimeUnit.SECONDS)
+        HLog.d("$TAG downloadCdn 等待回调（最多20s）")
+        val awaitAt = SystemClock.elapsedRealtime()
+        val awaited = latch.await(20, TimeUnit.SECONDS)
+        HLog.d("$TAG downloadCdn 等待结束: awaited=" + awaited + " path=" + result.get() +
+            " cost_ms=" + (SystemClock.elapsedRealtime() - awaitAt) + " total_ms=" + (SystemClock.elapsedRealtime() - downloadAt))
         return result.get()
     }
 
