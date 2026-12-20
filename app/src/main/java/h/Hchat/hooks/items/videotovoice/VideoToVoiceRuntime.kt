@@ -187,14 +187,23 @@ internal class VideoToVoiceRuntime(
             deliver(cachedContacts)
             return
         }
-        HLog.d("$TAG showLoading 调用（即将向 decor 添加全屏 overlay）")
-        val loading = VoiceForwardMiuixDialog.showLoading(
-            activity = activity,
-            onDismiss = {},
-            title = "选择语音发送对象",
-            message = "正在载入联系人..."
-        )
-        HLog.d("$TAG showLoading 返回，提交 load(true)")
+        // 联系人加载通常只需几毫秒（实测 4~6ms）：不为它先弹一轮 loading 弹窗（Compose 首帧要 150ms+）。
+        // 延迟 LOADING_DIALOG_DELAY_MS 再显示 loading；如果 load 在此之前完成，直接进联系人弹窗（同 cache-hit 路径）。
+        val pendingLoading = java.util.concurrent.atomic.AtomicReference<VoiceForwardMiuixDialog.DialogHandle?>()
+        val showLoadingSoon = Runnable {
+            HLog.d("$TAG load 超过 " + LOADING_DIALOG_DELAY_MS + "ms，显示 showLoading")
+            pendingLoading.set(
+                VoiceForwardMiuixDialog.showLoading(
+                    activity = activity,
+                    onDismiss = {},
+                    title = "选择语音发送对象",
+                    message = "正在载入联系人..."
+                )
+            )
+            HLog.d("$TAG showLoading 显示完成")
+        }
+        main.postDelayed(showLoadingSoon, LOADING_DIALOG_DELAY_MS)
+        HLog.d("$TAG 提交 load(true)，延迟 " + LOADING_DIALOG_DELAY_MS + "ms 显示 loading")
         executor.execute {
             val loadAt = SystemClock.elapsedRealtime()
             HLog.d("$TAG load(true) 开始")
@@ -202,11 +211,21 @@ internal class VideoToVoiceRuntime(
             HLog.d("$TAG load(true) 结束: ok=" + result.isSuccess + " n=" + result.getOrNull()?.size +
                 " cost_ms=" + (SystemClock.elapsedRealtime() - loadAt))
             main.post {
-                HLog.d("$TAG main.post: loading.close() 开始")
-                loading.close()
-                HLog.d("$TAG main.post: loading.close() 结束 → postAfterDialogClose 后 deliver")
-                // 关闭 loading 弹窗后先等一帧再显示联系人弹窗；同帧连续 show 会让界面卡死。
-                postAfterDialogClose(activity) {
+                main.removeCallbacks(showLoadingSoon)
+                val loading = pendingLoading.get()
+                if (loading != null) {
+                    HLog.d("$TAG main.post: loading.close() 开始")
+                    loading.close()
+                    HLog.d("$TAG main.post: loading.close() 结束 → postAfterDialogClose 后 deliver")
+                    // 关闭 loading 弹窗后先等一帧再显示联系人弹窗；同帧连续 show 会让界面卡死。
+                    postAfterDialogClose(activity) {
+                        result.onSuccess(deliver).onFailure {
+                            logger("视频转语音载入联系人失败", it)
+                            toast(activity, "联系人列表不可用")
+                        }
+                    }
+                } else {
+                    HLog.d("$TAG load 在延迟内完成，直接 deliver（不显示 loading）")
                     result.onSuccess(deliver).onFailure {
                         logger("视频转语音载入联系人失败", it)
                         toast(activity, "联系人列表不可用")
@@ -472,5 +491,6 @@ internal class VideoToVoiceRuntime(
         private const val MENU_ITEM_ID = 0x7A2001
         private const val MENU_TITLE = "转语音发送"
         private const val MAX_VOICE_MILLIS = 60_000
+        private const val LOADING_DIALOG_DELAY_MS = 150L
     }
 }
