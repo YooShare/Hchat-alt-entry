@@ -20,20 +20,20 @@
 | 功能生命周期 | 后台异步 Hook 必须自检功能开关；进入场景时清理视图标记；Hook 归属表见 FEATURE_FRAMEWORK |
 | 日志与诊断 | 防撤回/朋友圈防撤回/消息自动转发/自动收款/点歌等关键路径日志；崩溃捕获测试版默认开启 + 崩溃记录单独导出；日志关键字见 DEBUGGING |
 | 文档 | MODULE_MAP 自动生成并在 CI 校验；DEBUGGING 含四步排查法、故障路径、案例库；SMOKE_TEST 覆盖主要功能 |
-| CI | 每次 push 绿：门禁 + 模块索引 + 文档检查 + 正式版工作流检查 + assembleRelease |
+| CI | 普通 push/PR：门禁 + 模块索引 + 文档/日期发布检查；R8 签名构建仅在明确触发且有签名配置时运行 |
 
 
 ### 本地优先工作流
 
-默认只在本地修改并本地提交：不自动 `git push`、不自动触发 CI、不自动打包 APK。**每累计约 20 轮目标更新批量推送一次**到开发分支并触发 CI 编译（轮次 20/40/60/80/100…，或距上次推送约 20 轮），push 前必须本地通过静态门禁，push 后确认 CI 全绿；正式版/打 tag 仍需用户明确同意。
+默认只在本地修改并本地提交：未经用户授权不 push、不触发打包或发布。开发分支的普通 push/PR 自动执行静态门禁；R8 打包和日期标签发布另外显式触发。每约 20 轮可批量检查并请求推送，不能由轮次替代用户的发布授权。
 
-## 最近一次整体验收（2026-12-04，第 140 轮批量推送 + 本地静态回归）
+## 当前统计与上游整体验收参考
 
-一键命令：`node scripts/verify_all.cjs`；只跑不编译的静态门禁用 `--static`（13 项，本次已跑通过），加 `--gradle` 连 Gradle 单测。当前 Gradle 测试文件 99 个（95 kt + 4 java）、`@Test` 503 个；清单由 `docs/TEST_INVENTORY.md` 自动生成（`node scripts/gen_test_inventory.cjs`）。
+一键命令：`node scripts/verify_all.cjs`；只跑不编译的静态门禁用 `--static`（13 项），加 `--gradle` 连 Gradle 单测。当前 Gradle 测试文件 99 个（94 kt + 5 java）、`@Test` 509 个；清单由 `docs/TEST_INVENTORY.md` 自动生成（`node scripts/gen_test_inventory.cjs`）。下方只更新当前结构统计，历史运行日志、版本记录仍是上游参考，不代表本 fork 的真机或全量测试结论。
 
 ```
 node scripts/check_architecture.cjs
-  源码文件: 942，总行数: 276945（仅统计，不作门禁）
+  源码文件: 943，总行数: 277446（仅统计，不作门禁）
   DexKit 直调: 0
   UI 入口反向依赖: 2，版本硬编码脚本: 11，源码切片测试: 3
   功能注册: 103，可解析 featureId: 102，未继承 BaseFeature: 2
@@ -124,7 +124,7 @@ node scripts/verify_all.cjs
 node scripts/check_architecture.cjs
 ```
 
-CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时只做门禁 + 编译打包（测试包），不再跑单元测试以缩短等待时间；单元测试改为本地按需执行：`./gradlew :app:testDebugUnitTest`。
+CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时只做无签名静态门禁；R8 APK 仅限手动触发且签名配置齐全时构建。单元测试本地按需执行：`./gradlew :app:testDebugUnitTest`。日期标签发布使用 `android-single.yml`，不覆盖提交中的日期版本名和 versionCode。
 
 ## 一、分层与依赖方向
 
@@ -144,9 +144,9 @@ CI（`.github/workflows/android-test.yml`）在 push 本分支和 PR 时只做�
 
 1. `git status --short` 必须干净；`git log --oneline origin/feat/libxposed-102..HEAD` 复查本批提交；
 2. `node scripts/verify_all.cjs --static`（11 项静态门禁）；
-3. 本批若有 Kotlin/测试改动，在批量点运行 `node scripts/verify_all.cjs --gradle`（或 `:app:testDebugUnitTest`）：CI 只编译不跑单测，测试必须本地验证；
+3. 本批若有 Kotlin/测试改动，在批量点运行 `node scripts/verify_all.cjs --gradle`（或 `:app:testDebugUnitTest`）：CI 默认只跑静态门禁，构建与测试必须另行验证；
 4. 推送开发分支（网络受限时用 `git -c http.curloptResolve=github.com:443:<ip> push`），不推 tag、不发正式版；
-5. 等 CI `android-test` 全绿，记录 run id / test 版本号到本文验收记录；失败则在本地修复后随下一批推送；
+5. 确认 CI 静态门禁通过，记录 run id；若签名 job 因没有配置 Secrets 而跳过，必须如实标注，不能当作 R8 构建通过；
 6. 远端分支与本地一致后继续本地开发。
 
 ## 正式版发布记录

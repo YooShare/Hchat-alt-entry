@@ -170,7 +170,7 @@ internal class ChatLivePhotoResolver(
     }
 
     private fun openVfsInputStream(path: String): InputStream? {
-        for (className in arrayOf("com.tencent.mm.vfs.w6", "com.tencent.mm.vfs.p6")) {
+        for (className in arrayOf("com.tencent.mm.vfs.z6", "com.tencent.mm.vfs.w6", "com.tencent.mm.vfs.p6")) {
             val clazz = KavaReflector.loadClass(className, context.hostClassLoader()) ?: continue
             for (methodName in arrayOf("E", "F")) {
                 val method = KavaReflector.findMethod(clazz, methodName, String::class.java)

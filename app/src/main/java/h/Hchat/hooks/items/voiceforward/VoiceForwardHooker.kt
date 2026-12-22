@@ -1227,7 +1227,7 @@ internal class VoiceForwardHooker(
 
     private fun openVfsInputStream(path: String): InputStream? {
         if (path.isBlank()) return null
-        for (className in arrayOf("com.tencent.mm.vfs.w6", "com.tencent.mm.vfs.p6")) {
+        for (className in arrayOf("com.tencent.mm.vfs.z6", "com.tencent.mm.vfs.w6", "com.tencent.mm.vfs.p6")) {
             val clazz = KavaReflector.loadClass(className, context.hostClassLoader()) ?: continue
             for (methodName in arrayOf("E", "F")) {
                 val method = KavaReflector.findMethod(clazz, methodName, String::class.java) ?: continue
@@ -1247,7 +1247,7 @@ internal class VoiceForwardHooker(
     }
 
     private fun vfsPathExists(path: String, vararg methodNames: String): Boolean {
-        for (className in arrayOf("com.tencent.mm.vfs.w6", "com.tencent.mm.vfs.p6")) {
+        for (className in arrayOf("com.tencent.mm.vfs.z6", "com.tencent.mm.vfs.w6", "com.tencent.mm.vfs.p6")) {
             val clazz = KavaReflector.loadClass(className, context.hostClassLoader()) ?: continue
             for (method in KavaReflector.declaredMethods(clazz)) {
                 if (method.name !in methodNames) continue

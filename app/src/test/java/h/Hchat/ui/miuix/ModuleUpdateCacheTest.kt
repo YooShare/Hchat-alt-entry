@@ -54,13 +54,26 @@ class ModuleUpdateCacheTest {
     @Test
     fun newerVersionRoundTrips() {
         val newer = ModuleUpdateInfo(
-            versionName = "99.0.0",
+            versionName = "991231999",
             versionCode = BuildConfig.VERSION_CODE + 1,
             releaseNotes = "修复与优化",
             downloadUrl = "https://example.com/new.apk"
         )
         cacheModuleUpdate(prefs, newer)
         assertEquals(newer, readCachedModuleUpdate(prefs))
+    }
+
+    @Test
+    fun inheritedSemverCacheIsNotReportedAsDateSeriesUpdate() {
+        cacheModuleUpdate(prefs, ModuleUpdateInfo("6.7.11", 1043, "旧版本", "https://example.com/old.apk"))
+        assertNull(readCachedModuleUpdate(prefs))
+    }
+
+    @Test
+    fun ignoringOneDateVersionDoesNotIgnoreAnotherWithZeroCode() {
+        ignoreModuleUpdate(prefs, ModuleUpdateInfo("991231998", 0, "notes", "https://example.com/a.apk"))
+        assertTrue(isModuleUpdateIgnored(prefs, "991231998", 0))
+        assertFalse(isModuleUpdateIgnored(prefs, "991231999", 0))
     }
 
     @Test

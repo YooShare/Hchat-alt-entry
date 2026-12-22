@@ -17,8 +17,8 @@
 | `scripts/gen_module_map.cjs` | 生成/校验模块地图（`--check`） |
 | `scripts/check_doc_logs.cjs` | 校验 DEBUGGING 功能级日志关键字仍存在于源码，且 §4 章节编号从 4.1 连续 |
 | `scripts/check_doc_links.cjs` | 校验 README/AGENTS/docs 里的相对 Markdown 链接与 `scripts/*` 引用都指向真实文件 |
-| `scripts/check_release_workflow.cjs` | 校验正式版只允许标签触发、标签即版本、更新内容只保留功能层面提交，且发布说明/检查清单存在 |
-| `scripts/check_help_texts.cjs` | 校验使用/反馈说明与调试页入口一致 |
+| `scripts/check_release_workflow.cjs` | 校验日期标签与提交版本一致、versionCode 单调递增、R8/签名 job 与 push/PR 静态门禁隔离，以及功能层面发布说明；CI 版本准备复用此检查器 |
+| `scripts/check_help_texts.cjs` | 校验使用说明/反馈入口、首次帮助弹窗与旧模块历史版本 UI 已移除 |
 | `scripts/check_feature_registration.cjs` | 校验每个 `*Feature` 类都注册且无重复/悬空 |
 | `scripts/check_settings_entry.cjs` | 校验每个 SettingsProvider 都有设置入口 |
 | `scripts/check_scripts_documented.cjs` | 校验本文件覆盖 scripts/ 下全部文件（`scripts/*` 通配占位不算具体脚本） |

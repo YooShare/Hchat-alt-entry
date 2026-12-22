@@ -48,4 +48,19 @@ class LegacyChatInputPolicyTest {
             )
         )
     }
+
+    @Test
+    fun googlePlay3204UsesItsVerifiedConfigManagerButSameInputConfig() {
+        val spec = LegacyChatInputPolicy.specFor(LegacyChatInputPolicy.PLAY_VERSION_CODE)
+        assertTrue(spec != null)
+        assertTrue(spec!!.configManagerClassName == "wd2.e")
+        assertTrue(spec.configBaseClassName == "jf5.e")
+        assertTrue(
+            LegacyChatInputPolicy.shouldForceLegacy(
+                enabled = true,
+                versionCode = LegacyChatInputPolicy.PLAY_VERSION_CODE,
+                configClassName = LegacyChatInputPolicy.INPUT_BAR_CONFIG_CLASS_NAME
+            )
+        )
+    }
 }

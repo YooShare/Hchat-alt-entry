@@ -16,9 +16,8 @@ final class DexFinderCacheValidator {
     static List<String> criticalIssues(DexFinder f, boolean sendTextReady, boolean networkResolved, boolean receiveUnionResolved, boolean openUnionResolved) {
         List<String> issues = new ArrayList<>();
         if (f.sqliteDbWrapperClass == null) issues.add("sqliteWrapper");
-        if (f.addMsgClasses == null || f.addMsgClasses.stream()
-                .noneMatch(clazz -> "com.tencent.mm.storage.x7".equals(clazz.getName()))) {
-            issues.add("addMsg.x7");
+        if (!addMsgClassesValid(f)) {
+            issues.add("addMsg");
         }
         if (!DexFinderPredicates.isEmojiSendMethod(f.emojiSendMethod)) issues.add("emojiSend");
         if (!DexFinderPredicates.isSendFileAppMsgMethod(f.sendFileMethod)
@@ -58,9 +57,8 @@ final class DexFinderCacheValidator {
         if (f.sqliteDbWrapperClass == null) issues.add("sqliteWrapper");
         if (f.addMsgClasses == null || f.addMsgClasses.isEmpty()) {
             issues.add("addMsg");
-        } else if (f.addMsgClasses.stream()
-                .noneMatch(clazz -> "com.tencent.mm.storage.x7".equals(clazz.getName()))) {
-            issues.add("addMsg.x7");
+        } else if (!addMsgClassesValid(f)) {
+            issues.add("addMsg.shape");
         }
         if (f.emojiSendMethod == null || !DexFinderPredicates.isEmojiSendMethod(f.emojiSendMethod)) issues.add("emojiSend");
         if (!DexFinderPredicates.isSendFileAppMsgMethod(f.sendFileMethod)
@@ -80,6 +78,14 @@ final class DexFinderCacheValidator {
         if (!sendTextReady) issues.add("sendText");
         if (f.groupMemberDisplayNameMethod == null) issues.add("groupMemberDisplayName");
         return issues;
+    }
+
+    static boolean addMsgClassesValid(DexFinder f) {
+        if (f == null || f.addMsgClasses == null || f.addMsgClasses.isEmpty()) return false;
+        for (Class<?> clazz : f.addMsgClasses) {
+            if (AddMsgLocatorSupport.isOwnerClass(clazz)) return true;
+        }
+        return false;
     }
 
 }

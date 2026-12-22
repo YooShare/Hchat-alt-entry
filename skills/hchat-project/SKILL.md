@@ -5,6 +5,8 @@ description: Hchat 项目协作硬规则、分支同步、逆向验证、DexKit 
 
 # Hchat 项目协作 Skill
 
+> 当前 fork 规则覆盖下文历史分支/构建约定：仓库 `YooShare/Hchat-alt-entry`，分支 `feat/libxposed-102`，初始 `261223001 / versionCode 100`，日期版本 `YYMMDDNNN`、标签 `vYYMMDDNNN`。普通 push/PR 只跑无签名静态门禁；用户明确授权才进行 R8 构建/发布，缺签名 Secrets 时明确跳过，不生成或替换密钥。code 从 100 逐版递增而非使用 Actions 运行号。SDK 与具体流程以 `AGENTS.md`、`docs/RELEASE_CHECKLIST.md` 为准。只维护当前仓库，不自动同步其它工作区或分支。
+
 ## 适用范围
 
 用于 `/data/data/com.termux/files/home/Hchat` 项目开发，以及 `alt-entry` 分支同步。

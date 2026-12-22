@@ -2,14 +2,15 @@
 
 这是一份给新贡献者的实践教程，目标是让没有 Android、Xposed、DexKit 或 GitHub 经验的人，也能用手机 Termux、Codex 和 DexClub MCP 参与 Hchat 的功能修复与开发。
 
-> **当前维护仓库**：`https://github.com/lucky-cry/Hchat-alt-entry`，开发分支 `feat/libxposed-102`（微信 8.0.80 / 3220 / arm64-v8a）。
-> 本文部分示例仍沿用上游 `ljh520134/Hchat-alt-entry` 与 `alt-entry` 分支的历史命令，用于参考术语和流程；在本仓库操作时，请把仓库地址换成 `lucky-cry/Hchat-alt-entry`、分支换成 `feat/libxposed-102`。
-> 发布流程已改为**推送 `vX.Y.Z` 标签触发**，不再新建 `release/*` 分支；本地优先：未经维护者命令不要自动 push/触发 CI/打包。
+> **当前维护仓库**：`https://github.com/YooShare/Hchat-alt-entry`，开发分支 `feat/libxposed-102`，主目标 Google Play 微信 8.0.80 / 3204 / arm64-v8a。
+> 新 fork 初始版为 `261223001 / versionCode 100`，日期版本格式 `YYMMDDNNN`；后续每次提交新版本名与递增的 versionCode。正式标签为 `vYYMMDDNNN`，必须与提交版本一致。
+> 普通 push/PR 只自动跑静态门禁。用户明确授权后才手动构建 R8 或发布；缺签名 Secrets 时警告并跳过签名 job，不自动换密钥。构建/签名/标签操作以 [当前发布检查清单](RELEASE_CHECKLIST.md) 为准。
+> 下文 Termux、旧上游地址、双频道、semver、无 R8 工作流与运行号编号的命令属于继承教程，不再是本 fork 当前发布规范；请勿直接照抄执行。APK 和私钥不得提交到 Git。
 
 本教程对应的公开仓库是：
 
 ```text
-https://github.com/lucky-cry/Hchat-alt-entry
+https://github.com/YooShare/Hchat-alt-entry
 ```
 
 本仓库的开发基准分支是 `feat/libxposed-102`。开始之前先记住三条原则：

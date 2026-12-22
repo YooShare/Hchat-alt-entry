@@ -281,7 +281,7 @@ public final class WeChatImageApi {
 
     private InputStream openVfsInputStream(ClassLoader classLoader, String path) {
         if (classLoader == null || TextUtils.isEmpty(path)) return null;
-        for (String className : new String[]{"com.tencent.mm.vfs.w6", "com.tencent.mm.vfs.p6"}) {
+        for (String className : new String[]{"com.tencent.mm.vfs.z6", "com.tencent.mm.vfs.w6", "com.tencent.mm.vfs.p6"}) {
             Class<?> clazz = KavaReflector.loadClass(className, classLoader);
             if (clazz == null) continue;
             for (String methodName : new String[]{"E", "F"}) {

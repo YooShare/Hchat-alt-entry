@@ -2,24 +2,230 @@ name: 安卓单频道构建
 
 on:
   workflow_dispatch:
-  # 正式版通过推送 vX.Y.Z 标签触发，不再为每次发布新建 release/* 分支。
+  # 正式版只接受 vYYMMDDNNN 日期标签；workflow_dispatch 用于重试已有日期标签。
   push:
     tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
 
 permissions:
   contents: write
 
-env:
-  HCAT_SINGLE_VERSION_NAME_BASE: "6.4.1"
-  # 正式版 versionCode 必须高于 test.* 测试包（600 + 运行号），
-  # 否则已装测试包无法直接覆盖安装正式版。正式版从 1000 起。
-  HCAT_SINGLE_VERSION_CODE_BASE: "1000"
-  HCAT_SINGLE_RUN_NUMBER_BASE: "0"
-
 jobs:
-  build:
+  # 标签发布先跑不需要签名密钥的完整静态门禁。
+  checks:
     runs-on: ubuntu-latest
+
+    steps:
+      - name: 拉取当前频道代码
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: 架构门禁
+        run: node scripts/check_architecture.cjs
+
+      - name: 模块索引最新
+        run: node scripts/gen_module_map.cjs --check
+
+      - name: 文档日志关键字一致性
+        run: node scripts/check_doc_logs.cjs
+
+      - name: 文档相对链接有效
+        run: node scripts/check_doc_links.cjs
+
+      - name: 正式版工作流只允许日期标签触发
+        run: node scripts/check_release_workflow.cjs
+
+      - name: 帮助/反馈文案与调试页一致
+        run: node scripts/check_help_texts.cjs
+
+      - name: 功能注册与生命周期边界
+        run: node scripts/check_feature_registration.cjs
+
+      - name: 设置入口都不能漏分组
+        run: node scripts/check_settings_entry.cjs
+
+      - name: 脚本清单与文档一致
+        run: node scripts/check_scripts_documented.cjs
+
+      - name: 测试清单最新
+        run: node scripts/gen_test_inventory.cjs --check
+
+      - name: 可维护性基线数字一致
+        run: node scripts/check_maintainability_baseline.cjs
+
+      - name: 日志 TAG 索引最新
+        run: node scripts/gen_log_tags.cjs --check
+
+  # 缺少签名 Secrets 时只发出警告并跳过后续 job，不伪造成功或替代证书。
+  signing-config:
+    if: ${{ needs.release-context.result == 'success' && needs.release-context.outputs.eligible == 'true' }}
+    needs: release-context
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      - name: 检查签名配置
+        id: check
+        shell: bash
+        env:
+          SIGNING_CERT: ${{ secrets.HCAT_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.HCAT_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.HCAT_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.HCAT_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          missing=()
+          [ -n "$SIGNING_CERT" ] || missing+=("HCAT_KEYSTORE_BASE64")
+          [ -n "$STORE_PASSWORD" ] || missing+=("HCAT_STORE_PASSWORD")
+          [ -n "$KEY_ALIAS" ] || missing+=("HCAT_KEY_ALIAS")
+          [ -n "$KEY_PASSWORD" ] || missing+=("HCAT_KEY_PASSWORD")
+
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            missing_names=$(IFS=', '; echo "${missing[*]}")
+            echo "::warning::未配置签名 Secrets（${missing_names}），跳过签名、R8 构建和 Release 发布。"
+            {
+              echo "### 已跳过正式版签名与发布"
+              echo "缺少签名 Secrets：${missing_names}。静态门禁仍已执行；不会生成替代证书，也不会创建 GitHub Release。"
+              echo "如需首个 Release，请使用已核验的本地签名 APK 按授权流程单独上传。"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+          echo "签名 Secrets 已配置，允许正式 R8/资源压缩构建。" >> "$GITHUB_STEP_SUMMARY"
+
+  # 只验证标签、提交内版本默认值和日期版本 Code 单调性；不读取任何签名材料。
+  release-context:
+    if: ${{ needs.checks.result == 'success' }}
+    needs: checks
+    runs-on: ubuntu-latest
+    outputs:
+      eligible: ${{ steps.prepare.outputs.eligible }}
+      version_name: ${{ steps.prepare.outputs.version_name }}
+      version_code: ${{ steps.prepare.outputs.version_code }}
+      release_tag: ${{ steps.prepare.outputs.release_tag }}
+      apk_name: ${{ steps.prepare.outputs.apk_name }}
+      change_log: ${{ steps.prepare.outputs.change_log }}
+    steps:
+      - name: 拉取当前频道代码
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: 校验日期标签与已提交版本
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ "${GITHUB_REF_TYPE:-}" != "tag" ]; then
+            echo "::error::正式版只接受 vYYMMDDNNN 日期标签；workflow_dispatch 请把 ref 选择为已有日期标签。"
+            exit 1
+          fi
+
+          tag="${GITHUB_REF_NAME:-}"
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]{9}$'; then
+            echo "::error::正式版标签必须是 vYYMMDDNNN：${tag}"
+            exit 1
+          fi
+          version_name="${tag#v}"
+
+          sequence="${version_name:6:3}"
+          if ! printf '%s' "$sequence" | grep -Eq '^(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})$'; then
+            echo "::error::日期版本的当日序号必须是 001-999：${version_name}"
+            exit 1
+          fi
+
+          date_input="20${version_name:0:2}-${version_name:2:2}-${version_name:4:2}"
+          normalized_date="$(date -u -d "$date_input" +%y%m%d 2>/dev/null || true)"
+          if [ "$normalized_date" != "${version_name:0:6}" ]; then
+            echo "::error::日期版本的 YYMMDD 不是有效日期：${version_name}"
+            exit 1
+          fi
+
+          default_name="$(grep -E 'autoVersionName' app/build.gradle.kts | sed -n 's/.*?: "\([^"]*\)".*/\1/p' | head -n 1)"
+          default_code="$(grep -E 'autoVersionCode' app/build.gradle.kts | sed -n 's/.*?: \([0-9][0-9]*\).*/\1/p' | head -n 1)"
+          if [ "$default_name" != "$version_name" ]; then
+            echo "::error::标签 ${version_name} 必须与 app/build.gradle.kts 的默认 versionName ${default_name} 一致。"
+            exit 1
+          fi
+          if ! printf '%s' "$default_code" | grep -Eq '^[1-9][0-9]*$' || [ "$default_code" -gt 2147483647 ]; then
+            echo "::error::app/build.gradle.kts 的默认 versionCode 无效：${default_code}"
+            exit 1
+          fi
+          if [ "$version_name" = "261223001" ] && [ "$default_code" -ne 100 ]; then
+            echo "::error::初始版本 261223001 必须使用 versionCode=100。"
+            exit 1
+          fi
+          if [ "$default_code" -eq 100 ] && [ "$version_name" != "261223001" ]; then
+            echo "::error::versionCode=100 只能用于初始版本 261223001。"
+            exit 1
+          fi
+
+          previous_change_tag=""
+          previous_change_name=""
+          for candidate in $(git tag --list 'v?????????' || true); do
+            candidate_name="${candidate#v}"
+            if [ "$candidate" = "$tag" ] || ! printf '%s' "$candidate_name" | grep -Eq '^[0-9]{9}$'; then
+              continue
+            fi
+            candidate_code="$(git show "${candidate}:app/build.gradle.kts" 2>/dev/null | grep -E 'autoVersionCode' | sed -n 's/.*?: \([0-9][0-9]*\).*/\1/p' | head -n 1 || true)"
+            if ! printf '%s' "$candidate_code" | grep -Eq '^[1-9][0-9]*$'; then
+              echo "::error::历史日期标签 ${candidate} 没有可读取的已提交 versionCode。"
+              exit 1
+            fi
+            if [ "$default_code" -le "$candidate_code" ]; then
+              echo "::error::当前 versionCode=${default_code} 必须大于历史日期标签 ${candidate} 的 ${candidate_code}。"
+              exit 1
+            fi
+            if git merge-base --is-ancestor "$candidate" HEAD >/dev/null 2>&1; then
+              if [ -z "$previous_change_tag" ] || [[ "$candidate_name" > "$previous_change_name" ]]; then
+                previous_change_tag="$candidate"
+                previous_change_name="$candidate_name"
+              fi
+            fi
+          done
+
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::版本 ${tag} 的 Release 已存在，不能重复发布。"
+            exit 1
+          fi
+
+          if [ -n "$previous_change_tag" ]; then
+            raw_log="$(git log "${previous_change_tag}..HEAD" --pretty=format:'%s' || true)"
+          else
+            raw_log="$(git log HEAD --pretty=format:'%s' -n 50 || true)"
+          fi
+          change_log="$(printf '%s\n' "$raw_log" | grep -E '^\[(功能|修复|优化|体验)\]' | sed 's/^/- /' || true)"
+          if [ -z "$change_log" ]; then
+            change_log="- 稳定性与体验改进"
+          fi
+
+          {
+            echo "eligible=true"
+            echo "version_name=${version_name}"
+            echo "version_code=${default_code}"
+            echo "release_tag=${tag}"
+            echo "apk_name=Hchat-alt-entry-release-signed.apk"
+            echo "change_log<<HCAT_CHANGE_LOG_EOF"
+            printf '%s\n' "$change_log"
+            echo "HCAT_CHANGE_LOG_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    if: ${{ needs.release-context.outputs.eligible == 'true' && needs.signing-config.outputs.configured == 'true' }}
+    needs: [release-context, signing-config]
+    runs-on: ubuntu-latest
+    env:
+      HCAT_VERSION_NAME: ${{ needs.release-context.outputs.version_name }}
+      HCAT_VERSION_CODE: ${{ needs.release-context.outputs.version_code }}
+      HCAT_RELEASE_TAG: ${{ needs.release-context.outputs.release_tag }}
+      HCAT_RELEASE_TITLE: ${{ needs.release-context.outputs.version_name }}
+      HCAT_APK_NAME: ${{ needs.release-context.outputs.apk_name }}
+      HCAT_CHANGE_LOG: ${{ needs.release-context.outputs.change_log }}
 
     steps:
       - name: 拉取当前频道代码
@@ -45,135 +251,22 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: 准备单频道构建配置
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -e
-
-          current_branch="${GITHUB_REF_NAME}"
-          if [ "$current_branch" = "alt-entry" ]; then
-            apk_name="Hchat-alt-entry-release-signed.apk"
-          else
-            apk_name="Hchat-release-signed.apk"
-          fi
-
-          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
-            # 标签触发：版本号必须与用户推送的标签完全一致，绝不再自行加一，
-            # 保证“一个发布 = 一个版本 = 一个标签”。
-            version_name="${GITHUB_REF_NAME#v}"
-            if ! printf '%s' "$version_name" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-              echo "正式版标签必须是 vX.Y.Z: ${GITHUB_REF_NAME}"
-              exit 1
-            fi
-            if gh release view "v${version_name}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              echo "版本 v${version_name} 的 Release 已存在，不能重复发布"
-              exit 1
-            fi
-          else
-            # 手动兜底：从现有最高版本递增。
-            latest_semver="$(
-              {
-                printf 'v%s\n' "$HCAT_SINGLE_VERSION_NAME_BASE"
-                gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[].tag_name' || true
-                git ls-remote --tags origin 'refs/tags/v*' | sed 's#.*refs/tags/##; s#^{}##' || true
-              } \
-                | sed -n 's/^v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' \
-                | sort -V \
-                | tail -n 1
-            )"
-            if [ -z "$latest_semver" ]; then
-              latest_semver="1.0.0"
-            fi
-
-            bump_version() {
-              current="$1"
-              major="${current%%.*}"
-              rest="${current#*.}"
-              minor="${rest%%.*}"
-              patch="${rest##*.}"
-
-              patch=$((patch + 1))
-              if [ "$patch" -gt 9 ]; then
-                minor=$((minor + patch / 10))
-                patch=$((patch % 10))
-              fi
-              if [ "$minor" -gt 9 ]; then
-                major=$((major + minor / 10))
-                minor=$((minor % 10))
-              fi
-              printf '%s.%s.%s\n' "$major" "$minor" "$patch"
-            }
-
-            version_name="$(bump_version "$latest_semver")"
-            while gh release view "v${version_name}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-              || git ls-remote --exit-code --tags origin "refs/tags/v${version_name}" >/dev/null 2>&1; do
-              version_name="$(bump_version "$version_name")"
-            done
-          fi
-
-          version_code=$((
-            HCAT_SINGLE_VERSION_CODE_BASE +
-            GITHUB_RUN_NUMBER -
-            HCAT_SINGLE_RUN_NUMBER_BASE
-          ))
-          if [ "$version_code" -le "$HCAT_SINGLE_VERSION_CODE_BASE" ] \
-            || [ "$version_code" -gt 2147483647 ]; then
-            echo "单频道构建版本 Code 超出有效范围: ${version_code}"
-            exit 1
-          fi
-
-          echo "HCAT_VERSION_NAME=${version_name}" >> "$GITHUB_ENV"
-          echo "HCAT_VERSION_CODE=${version_code}" >> "$GITHUB_ENV"
-          echo "HCAT_RELEASE_TAG=v${version_name}" >> "$GITHUB_ENV"
-          echo "HCAT_RELEASE_TITLE=${version_name}" >> "$GITHUB_ENV"
-          echo "HCAT_APK_NAME=${apk_name}" >> "$GITHUB_ENV"
-
-          git fetch --force --tags origin 'refs/tags/v*:refs/tags/v*' >/dev/null 2>&1 || true
-          previous_change_tag="$(
-            git tag --merged HEAD --list 'v*' \
-              | grep -vx "v${version_name}" \
-              | sed -n 's/^v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/v\1/p' \
-              | sort -V \
-              | tail -n 1
-          )"
-          if [ -n "$previous_change_tag" ]; then
-            raw_log="$(git log "${previous_change_tag}..HEAD" --pretty=format:'%s' || true)"
-          else
-            raw_log="$(git log HEAD --pretty=format:'%s' -n 50 || true)"
-          fi
-          # 更新内容只写用户能感知的功能/修复/优化；技术性提交（重构、门禁、测试、文档、日志）
-          # 不进入 Release notes。提交标题需以 [功能]/[修复]/[优化]/[体验] 开头才会展示。
-          change_log="$(printf '%s\n' "$raw_log" | grep -E '^\[(功能|修复|优化|体验)\]' | sed 's/^/- /' || true)"
-          if [ -z "$change_log" ]; then
-            change_log="- 稳定性与体验改进"
-          fi
-          {
-            echo "HCAT_CHANGE_LOG<<HCAT_CHANGE_LOG_EOF"
-            printf '%s\n' "$change_log"
-            echo "HCAT_CHANGE_LOG_EOF"
-          } >> "$GITHUB_ENV"
-
       - name: 准备源码构建配置
         run: |
-          set -e
+          set -euo pipefail
           sed -i '/android.aapt2FromMavenOverride/d' gradle.properties
 
       - name: 还原签名证书
+        shell: bash
         env:
-          HCAT_KEYSTORE_BASE64: ${{ secrets.HCAT_KEYSTORE_BASE64 }}
+          SIGNING_CERT: ${{ secrets.HCAT_KEYSTORE_BASE64 }}
         run: |
-          set -e
-          if [ -z "$HCAT_KEYSTORE_BASE64" ]; then
-            echo "Missing secret: HCAT_KEYSTORE_BASE64"
-            exit 1
-          fi
+          set -euo pipefail
           mkdir -p app/keystore
-          echo "$HCAT_KEYSTORE_BASE64" | base64 -d > app/keystore/release.jks
+          printf '%s' "$SIGNING_CERT" | base64 -d > app/keystore/release.jks
 
-      - name: 构建当前频道 APK
+      - name: 构建当前频道 APK（R8）
         env:
-          HCAT_APK_NAME: ${{ env.HCAT_APK_NAME }}
           HCAT_STORE_PASSWORD: ${{ secrets.HCAT_STORE_PASSWORD }}
           HCAT_KEY_ALIAS: ${{ secrets.HCAT_KEY_ALIAS }}
           HCAT_KEY_PASSWORD: ${{ secrets.HCAT_KEY_PASSWORD }}
@@ -184,22 +277,19 @@ jobs:
         with:
           name: Hchat-single-release
           path: dist/${{ env.HCAT_APK_NAME }}
+          if-no-files-found: error
 
       - name: 发布单频道发行版
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
-          tag="${HCAT_RELEASE_TAG}"
-          title="${HCAT_RELEASE_TITLE}"
-          apk_path="dist/${HCAT_APK_NAME}"
-
+          set -euo pipefail
           notes_file="$(mktemp)"
           printf '%s\n' "${HCAT_CHANGE_LOG}" > "$notes_file"
 
-          gh release create "$tag" \
-            "${apk_path}#${HCAT_APK_NAME}" \
-            --title "$title" \
+          gh release create "${HCAT_RELEASE_TAG}" \
+            "dist/${HCAT_APK_NAME}#${HCAT_APK_NAME}" \
+            --title "${HCAT_RELEASE_TITLE}" \
             --notes-file "$notes_file" \
             --target "${GITHUB_SHA}" \
             --latest
@@ -211,7 +301,7 @@ jobs:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: |
-          set -e
+          set -euo pipefail
           if [ -z "$TG_BOT_TOKEN" ] || [ -z "$TG_CHAT_ID" ]; then
             echo "未配置 Telegram secrets，跳过推送"
             exit 0

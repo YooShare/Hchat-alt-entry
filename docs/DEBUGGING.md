@@ -325,13 +325,12 @@
 - 若没有时间行：与微信原生消息规则一致，通常只有与上一条消息间隔足够久（约 5 分钟）或跨天时才会显示时间分隔；
 - 若提示本身没出现，搜 `退群系统消息插入失败` / `邀请详情插入失败`（多为本地消息 API 未就绪）。
 
-**使用说明 / 反馈说明**
-- 首次同意使用协议后进入模块设置页会弹一次「欢迎使用 Hchat」，内容来自 `HelpMiuixPages.kt` 的 `HELP_USAGE_TEXT` / `HELP_FEEDBACK_TEXT`；
-- 关闭后可在「关于 → 使用说明与反馈」重新打开；
-- 反馈问题标准流程：调试 → 打开「输出模块调试日志」→ 重启微信 → 复现 → 「导出并分享 Hchat 日志」。
+**设置页初始版本**
+- 当前初始版本不再展示独立「使用说明与反馈」入口，也不在首次打开时弹出使用说明；
+- 调试日志仍可在「设置 → 调试」开启并通过「导出并分享 Hchat 日志」导出。
 
 **更新提示**
-- 更新检查只读 GitHub Releases（`https://github.com/lucky-cry/Hchat-alt-entry/releases`），按 `vX.Y.Z` 语义化版本比较；不再依赖原作者服务端 `/v1/module/update`；结果缓存在 `Hchat_module_updates`；
+- 更新检查只读本 fork GitHub Releases（`https://github.com/YooShare/Hchat-alt-entry/releases`），仅接受自 `261223001` 起的 `YYMMDDNNN` 日期版本；继承的旧 semver 版本不作为当前系列更新，不再依赖原作者服务端 `/v1/module/update`；
 - 「关于」下方会根据缓存显示常驻「发现新版本」入口；忽略版本记录在 `ignored_version_code`；
 - 检查失败时在「关于 → 版本」点击可重试，日志搜 `检查更新失败`。
 

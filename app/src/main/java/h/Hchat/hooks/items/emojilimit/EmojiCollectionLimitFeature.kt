@@ -29,7 +29,7 @@ class EmojiCollectionLimitFeature : BaseFeature() {
     override fun onFeatureInstall(context: FeatureContext) {
         val version = WeChatApis.version()?.current() ?: return
         if (version.packageName != "com.tencent.mm" || version.versionName != "8.0.80" ||
-            version.versionCode != 3220L
+            version.versionCode !in SUPPORTED_VERSION_CODES
         ) return
 
         // Install the hook on supported hosts so the switch can take effect during this process.
@@ -77,12 +77,15 @@ class EmojiCollectionLimitFeature : BaseFeature() {
     }
 
     private fun findKnownLimitGetter(loader: ClassLoader): Method? {
-        val clazz = runCatching { KavaReflector.loadClass("tr.a0", loader) }.getOrNull() ?: return null
-        return KavaReflector.declaredMethods(clazz).firstOrNull(::isLimitGetterShape)
+        for (className in KNOWN_LIMIT_GETTER_CLASSES) {
+            val clazz = runCatching { KavaReflector.loadClass(className, loader) }.getOrNull() ?: continue
+            KavaReflector.declaredMethods(clazz).firstOrNull(::isLimitGetterShape)?.let { return it }
+        }
+        return null
     }
 
     private fun isLimitGetter(method: Method): Boolean =
-        method.declaringClass.name == "tr.a0" && isLimitGetterShape(method)
+        method.declaringClass.name in KNOWN_LIMIT_GETTER_CLASSES && isLimitGetterShape(method)
 
     private fun isLimitGetterShape(method: Method): Boolean =
         method.name == "a" && method.parameterCount == 0 &&
@@ -95,6 +98,8 @@ class EmojiCollectionLimitFeature : BaseFeature() {
         const val DEFAULT_ENABLED = true
         private const val TAG = "[Hchat:EmojiLimit]"
         private const val EXPANDED_LIMIT = 5000
-        private const val CACHE_METHOD = "limit_getter_v1"
+        private const val CACHE_METHOD = "limit_getter_v2"
+        private val SUPPORTED_VERSION_CODES = setOf(3204L, 3220L)
+        private val KNOWN_LIMIT_GETTER_CLASSES = setOf("tr.a0", "ts.a0")
     }
 }

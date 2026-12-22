@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 
-REPO="ljh520134/Hchat-alt-entry"
+REPO="YooShare/Hchat-alt-entry"
 OUT_DIR="dist"
 TAG="${1:-}"
 CHANNEL="${2:-${HCAT_RELEASE_CHANNEL:-}}"
@@ -17,7 +17,7 @@ if [ "$TAG" = "main" ] || [ "$TAG" = "alt-entry" ] || [ "$TAG" = "all" ]; then
 fi
 
 if [ -z "$CHANNEL" ]; then
-  CHANNEL="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || printf 'main')"
+  CHANNEL="alt-entry"
 fi
 
 if [ "$CHANNEL" = "all" ]; then
@@ -36,7 +36,7 @@ fi
 if [ -z "$TAG" ]; then
   for candidate in $(gh release list --repo "$REPO" --limit 100 --json tagName --jq '.[].tagName'); do
     case "$candidate" in
-      v*) ;;
+      v[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;;
       *) continue ;;
     esac
     assets="$(gh release view "$candidate" --repo "$REPO" --json assets --jq '.assets[].name')"

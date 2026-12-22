@@ -2,7 +2,7 @@
 
 ## 协作与发布规则
 
-> **现状（2026-12，以 `AGENTS.md` 为准）**：本仓库当前只有 `feat/libxposed-102` 开发分支，不再维护 `main`/`alt-entry` 双频道；正式版由推送 `vX.Y.Z` 标签触发（`.github/workflows/android-single.yml`），不再依赖手动 dispatch；当前 `compileSdk/targetSdk 37`、`minSdk 27`。下文关于双频道同步、每次推送后立即构建、手动触发、`compileSdk 34` 等描述属于历史约定，仅作参考；本地提交/批量推送/正式发布流程以 `AGENTS.md`、`README.md`、`docs/RELEASE_CHECKLIST.md` 为准。
+> **现状（以 `AGENTS.md` 为准）**：当前为 `YooShare/Hchat-alt-entry` 新 fork，开发分支 `feat/libxposed-102`。初始版 `261223001 / versionCode 100`，日期版本 `YYMMDDNNN`，标签 `vYYMMDDNNN`；版本名和递增 code 一并提交。普通 push/PR 仅自动跑静态门禁；R8 打包/发布须明确授权并有同一签名配置，缺 Secrets 时警告并跳过签名 job。当前 `compileSdk/targetSdk 37`、`minSdk 27`。下文双频道、semver、自增运行号、无 R8、推送后自动打包与 SDK 34 描述均为上游历史参考；当前发布操作只按 `README.md`、`docs/RELEASE_CHECKLIST.md` 执行。初始版移除模块使用说明/反馈入口、首次帮助弹窗和旧历史列表，保留使用协议、配置及日志功能。
 
 - 提交信息、推送说明、Release notes 和工作流说明统一使用中文。
 - 本地默认只负责修改代码、文档和配置；除非明确允许，否则一律不在本地执行 Gradle。

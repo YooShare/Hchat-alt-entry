@@ -642,8 +642,9 @@ internal object ConversationTabsRuntime {
 
     /**
      * 标签切换窗口内预调微信自己的空 footer 高度重算。
-     * ListView: ConversationListView.h()=checkEmptyFooter（8.0.81 已确认 h()V）。
-     * RecyclerView 宿主: ConversationRecyclerView.o1()=doCheckEmptyFooter（8.0.81 已确认 o1()V）。
+     * ListView: ConversationListView.h()=checkEmptyFooter（零参数、void）。
+     * RecyclerView 宿主：优先选择零参数、void 的 m1()；旧版本若仍使用 o1()，
+     * 只有在返回类型也是 void 时才调用，避免把 Play 版 o1()Z 的状态查询误当刷新方法。
      */
     private fun precheckEmptyFooterAfterTabSwitch(list: View?) {
         if (list == null) return
@@ -652,18 +653,30 @@ internal object ConversationTabsRuntime {
         runCatching {
             when {
                 list is android.widget.ListView -> {
-                    val method = KavaReflector.findMethod(list.javaClass, "h") ?: error("未找到 ConversationListView.h")
+                    val method = findZeroArgVoidMethod(list.javaClass, "h")
+                        ?: error("未找到 ConversationListView.h()V")
                     KavaReflector.invoke(method, list)
                     HLog.d("$TAG 预调 checkEmptyFooter: host=$className method=h")
                 }
                 className.contains("ConversationRecyclerView") -> {
-                    val method = KavaReflector.findMethod(list.javaClass, "o1") ?: error("未找到 ConversationRecyclerView.o1")
+                    val method = findZeroArgVoidMethod(list.javaClass, "m1", "o1")
+                        ?: error("未找到 ConversationRecyclerView footer 刷新方法（m1/o1）")
                     KavaReflector.invoke(method, list)
-                    HLog.d("$TAG 预调 checkEmptyFooter: host=$className method=o1")
+                    HLog.d("$TAG 预调 checkEmptyFooter: host=$className method=${method.name}")
                 }
                 else -> HLog.d("$TAG 预调 checkEmptyFooter skip: host=$className")
             }
         }.onFailure { HLog.e("$TAG 预调 checkEmptyFooter 失败 host=$className", it) }
+    }
+
+    private fun findZeroArgVoidMethod(clazz: Class<*>, vararg names: String): java.lang.reflect.Method? {
+        for (name in names) {
+            val method = KavaReflector.findMethodRecursive(clazz, name)
+            if (method != null && method.parameterCount == 0 && method.returnType == Void.TYPE) {
+                return method
+            }
+        }
+        return null
     }
 
     // ---------------------------------------------------------------------------------------------

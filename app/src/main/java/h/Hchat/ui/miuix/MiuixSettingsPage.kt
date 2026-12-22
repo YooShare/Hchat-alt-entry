@@ -818,7 +818,6 @@ object MiuixSettingsPage {
         owner.attach()
         val selectedTab = mutableStateOf(MainTab.PRACTICAL)
         val termsAccepted = mutableStateOf(TermsGate.isAccepted(activity))
-        val firstUseHelp = mutableStateOf(false)
         val composeView = try {
             ComposeView(activity).apply {
                 id = android.R.id.content
@@ -833,14 +832,6 @@ object MiuixSettingsPage {
                     LocalSettingsBackHandlerRegistry provides settingsBackHandlers
                 ) {
                     HchatMiuixTheme(activity) {
-                        androidx.compose.runtime.LaunchedEffect(termsAccepted.value) {
-                            if (termsAccepted.value && HelpGate.shouldShowFirstUse(activity)) {
-                                firstUseHelp.value = true
-                            }
-                        }
-                        if (firstUseHelp.value) {
-                            FirstUseHelpDialog(activity) { firstUseHelp.value = false }
-                        }
                         readmeDialogPlugin.value?.let { plugin ->
                             ScriptPluginSettingsMiuixContent.ScriptPluginReadmeDialog(
                                 context = activity,

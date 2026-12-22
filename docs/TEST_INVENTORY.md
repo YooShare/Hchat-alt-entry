@@ -4,13 +4,13 @@
 
 统计口径：`app/src/test` 下的 `.kt`/`.java` 文件数与 `@Test` 文本出现次数（不执行测试）。
 
-总计：99 个测试文件，503 个 `@Test`。
+总计：99 个测试文件，509 个 `@Test`。
 
 | 包路径 | 文件数 | @Test |
 | --- | ---: | ---: |
 | `com.tencent.mm.storage` | 1 | 0 |
 | `h.Hchat` | 1 | 5 |
-| `h.Hchat.dexkit` | 3 | 12 |
+| `h.Hchat.dexkit` | 4 | 14 |
 | `h.Hchat.hooks.api.sns` | 1 | 5 |
 | `h.Hchat.hooks.items.antirecall` | 1 | 4 |
 | `h.Hchat.hooks.items.automessageforward` | 1 | 4 |
@@ -24,7 +24,7 @@
 | `h.Hchat.hooks.items.hchatextra` | 3 | 13 |
 | `h.Hchat.hooks.items.inputhint` | 1 | 5 |
 | `h.Hchat.hooks.items.keywordnotify` | 1 | 5 |
-| `h.Hchat.hooks.items.legacychatinput` | 1 | 2 |
+| `h.Hchat.hooks.items.legacychatinput` | 1 | 3 |
 | `h.Hchat.hooks.items.linkparse` | 12 | 29 |
 | `h.Hchat.hooks.items.messageblock` | 2 | 18 |
 | `h.Hchat.hooks.items.moments` | 4 | 17 |
@@ -36,7 +36,7 @@
 | `h.Hchat.hooks.items.script.agent` | 25 | 170 |
 | `h.Hchat.hooks.items.voicecountdown` | 2 | 12 |
 | `h.Hchat.media` | 2 | 6 |
-| `h.Hchat.ui.miuix` | 5 | 14 |
+| `h.Hchat.ui.miuix` | 4 | 17 |
 | `h.Hchat.utils` | 2 | 9 |
 
 新增测试请放 `app/src/test`（Gradle JUnit/Robolectric），不要新增读生产源码切片的脚本。

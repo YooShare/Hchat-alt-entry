@@ -12,10 +12,11 @@
 
 ## 仓库与目标环境
 
-- 当前工作仓库：`origin = https://github.com/lucky-cry/Hchat-alt-entry.git`
+- 当前工作仓库：`origin = https://github.com/YooShare/Hchat-alt-entry.git`
 - 当前开发分支：`feat/libxposed-102`
-- 上游参考：`upstream = https://github.com/Hchat-dev/Hchat-alt-entry.git`
-- 当前主线适配：微信 `8.0.80`（versionCode `3220`），`arm64-v8a`，Android 17 / HyperOS。
+- 直接 fork 来源：`upstream = https://github.com/lucky-cry/Hchat-alt-entry.git`
+- 当前适配目标：Google Play 微信 `8.0.80`（versionCode `3204`），同时保留国内微信 `8.0.80`（versionCode `3220`）路径；`arm64-v8a`，Android 17 / HyperOS。
+- 新 fork 初始版本：`261223001`，Android `versionCode=100`；后续日期版本格式为 `YYMMDDNNN`（NNN 为当日序号）。
 - 其他微信版本没有逐版验证时，必须明确写“未验证”，不能假设兼容。
 - 本分支只支持 `arm64-v8a` 和 64 位微信进程；新增 native 库只提供 `arm64-v8a`。
 
@@ -23,7 +24,7 @@
 
 - APK 逆向分析统一优先使用 DexSQL：https://github.com/LSPosed/dexsql-release
 - 本机可执行文件：`D:\android-build-tools\dexsql.exe`
-- 目标微信 APK：https://dldir1v6.qq.com/weixin/android/weixin8080android3220_0x28005033_arm64.apk
+- 目标微信 APK 路径由本机任务明确指定；当前主目标为用户提供的 Google Play 8.0.80 / 3204 合并 APK，国内 3220 仅作兼容参考。
 - 常用方式：`dexsql tables --input <apk>` 查看表结构，`dexsql query --input <apk> --sql "..."` 查询类、方法、字段、调用关系和字符串；辅助工具可用 DexKit、`dexdump`、`scripts/dex_class_methods.py`。
 - 先用 DexSQL 在当前目标 APK 上确认混淆名，再写 DexKit/反射代码；不要凭记忆猜类名、字段或方法。
 
@@ -74,18 +75,18 @@
 
 ## 构建与发布
 
-- **本地优先 + 每 20 轮批量推送**：平时只在本地修改并本地提交；每累计约 20 轮目标更新（轮次 20/40/60/80/100…或距上次推送约 20 轮）批量推送一次到开发分支并触发 CI 编译，确认 CI 绿后再继续本地开发。
+- **本地优先 + 每 20 轮批量推送**：平时只在本地修改并本地提交；批量推送开发分支后自动运行无签名静态门禁，确认 CI 绿后再继续本地开发。编译打包必须显式授权，不随普通 push/PR 自动执行。
 - 除这个批量推送节点外，未经用户明确命令不要 `git push`、不要触发/等待 GitHub Actions、不要打包 APK；需要本地编译或测试时也先确认（或仅在用户要求时执行）。
 - 用户说“推送”“出测试包”“出正式版”时，才执行对应的 push / CI / 打包流程。
 
 - 正式版发布检查清单：`docs/RELEASE_CHECKLIST.md`。
-- 正式包统一走 GitHub Actions：`.github/workflows/android-single.yml`。
-- 触发方式：**推送正式版标签** `git push origin vX.Y.Z`；不要为每次发布新建或推送 `release/*` 分支。
-- **一个发布 = 一个版本 = 一个标签**：标签名就是发布版本（如 `v6.7.1`），CI 不再自行加一或跳过；同名 Release 已存在时直接失败，必须在确认没有重复发布后重打标签。
-- 工作流使用标签里的版本号（`vX.Y.Z`）构建签名 APK、创建同名 GitHub Release，并可选推送 Telegram；`workflow_dispatch` 仍保留为手动兜底（会自动递增版本）。
+- 日期标签构建走 `.github/workflows/android-single.yml`；用户明确授权时也可上传本地已核验的同签名 R8 APK，不能把未执行的云端构建说成已通过。
+- 触发方式：**推送正式版标签** `git push origin vYYMMDDNNN`（初始 `v261223001`）；不要为每次发布新建或推送 `release/*` 分支。
+- **一个发布 = 一个版本 = 一个标签**：标签名就是发布版本，格式 `YYMMDDNNN`；必须与提交中的默认版本一致。初始 `versionCode=100`，以后逐版递增，同一提交重建不另编号；同名 Release 已存在时直接失败。
+- `workflow_dispatch` 只作已有日期标签的重试，不自动递增或创建新版本。普通 push/PR 只跑静态检查，手动 APK 构建保持 R8/资源压缩；没有签名 Secrets 时警告并跳过签名 job，不生成替代证书。
 - **更新内容只写功能层面**：Release notes 只保留提交标题以 `[功能]`、`[修复]`、`[优化]`、`[体验]` 开头的提交；重构、门禁、测试、文档、日志等技术提交不进入发布说明（没有匹配时显示“稳定性与体验改进”）。
-- 正式签名证书：`CN=lucky-cry, O=Hchat, C=CN`。
-- 本地测试包与正式包使用同一签名，但本地测试包可能使用更高 versionCode；正式包安装到测试机前，如提示降级，需要先卸载测试版或明确允许降级。
+- 当前 fork 固定证书：`CN=Hchat local test, O=Hchat, C=CN`，SHA-256 `31c2b3464ae33cae4abcfe5d6c97cbc71328be56430200bb2ba2ba2b2d8fafd0`。这是用户确认沿用的本地证书，不是上游签名；私钥不得提交，未经授权不上传至 Secrets。
+- 新编号 100 低于旧本地试制包的 1044；覆盖安装可能被阻止。先备份配置，任何卸载、清除数据或降级安装均另获用户确认。
 - **打包正式版前必须得到用户明确确认；未经确认不得推送 release、不得上传正式 APK。**
 - 用户流程要求：先在本地完成构建和设备验证，再推送 GitHub，最后再询问是否打包正式版。
 - 用户明确要求“推送并打包”时，才执行 push + workflow dispatch + release 验证。
@@ -97,7 +98,7 @@
   - 快速切换标签偶发不生效：`requestRefresh` 的旧延迟链取消无效、多个投影刷新并发，旧查询结果可能覆盖新结果。现已按切换代次只保留一条刷新链，取消旧 `refreshHostAdapters`，并把 `ConversationGroupHomeProjection.refresh` 改为串行、运行期间的新请求结束后补跑。
   - 历史排查提交：`3e827c1`、`be8f93a`、`00525e7`、`e8e096e`、`7ce2046`、`1731cdf`；定位过程提交 `b9e0f35` 至 `1f12fc3`。
 - 语音转发/预览：修复微信 8.0.80 语音文件路径回退（`msg_<fileName>.amr`）、发送前重新解析语音/服务容器 API、菜单点击 Activity 回退、真实音频时长兜底；语音消息不再显示「转发到朋友圈」（朋友圈不支持语音播放）。
-- 关于页「历史版本」：改为应用内弹窗读取 GitHub Releases（API 403 时回退 `releases.atom`），展示版本、日期、更新内容和下载入口，点击下载才跳转浏览器。
+- 当前初始版已移除关于页旧历史版本入口与首次使用帮助；更新检查仅读取 `YooShare/Hchat-alt-entry` 自 `261223001` 起的日期版本，保留使用协议及调试功能。
 
 ## 已知未解决问题
 

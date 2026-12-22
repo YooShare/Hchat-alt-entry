@@ -564,7 +564,7 @@ internal class SnsForwardContentResolver(
     }
 
     private fun openVfsInputStream(path: String): InputStream? {
-        for (className in arrayOf("com.tencent.mm.vfs.w6", "com.tencent.mm.vfs.p6")) {
+        for (className in arrayOf("com.tencent.mm.vfs.z6", "com.tencent.mm.vfs.w6", "com.tencent.mm.vfs.p6")) {
             val clazz = KavaReflector.loadClass(className, context.hostClassLoader()) ?: continue
             val method = KavaReflector.declaredMethods(clazz).firstOrNull { candidate ->
                 val types = candidate.parameterTypes

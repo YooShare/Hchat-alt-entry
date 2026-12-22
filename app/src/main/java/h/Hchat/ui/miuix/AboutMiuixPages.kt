@@ -582,6 +582,8 @@ internal fun StatsCard(sp: SharedPreferences) {
 internal const val MODULE_UPDATE_PREFS = "hchat_module_updates"
 internal const val MODULE_UPDATE_IGNORED_CODE = "ignored_version_code"
 internal const val MODULE_UPDATE_IGNORED_NAME = "ignored_version_name"
+internal const val MODULE_GITHUB_REPOSITORY = "YooShare/Hchat-alt-entry"
+internal const val MODULE_INITIAL_VERSION = "261223001"
 
 @Composable
 internal fun AboutCard(context: Context) {
@@ -592,10 +594,6 @@ internal fun AboutCard(context: Context) {
     var updateInfo by remember { mutableStateOf<ModuleUpdateInfo?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var updateError by remember { mutableStateOf("") }
-    var historyVersions by remember { mutableStateOf<List<ModuleVersionHistory>>(emptyList()) }
-    var historyLoading by remember { mutableStateOf(false) }
-    var historyError by remember { mutableStateOf("") }
-    var showHistoryDialog by remember { mutableStateOf(false) }
     val updatePrefs = remember { HchatStorage.preferences(context, MODULE_UPDATE_PREFS) }
     val checkForUpdate: () -> Unit = {
         updateError = "正在检查更新…"
@@ -623,29 +621,12 @@ internal fun AboutCard(context: Context) {
             }
         }
     }
-    val openHistory: () -> Unit = {
-        showHistoryDialog = true
-        if (historyVersions.isEmpty() && !historyLoading) {
-            historyLoading = true
-            historyError = ""
-            scope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    runCatching { loadGithubModuleHistory() }
-                }
-                historyLoading = false
-                result.onSuccess { historyVersions = it }
-                    .onFailure { historyError = "加载历史版本失败：${it.message ?: "网络不可用"}" }
-            }
-        }
-    }
     SettingsCard {
         InfoRow(label = "版本", value = moduleVersion, onClick = checkForUpdate)
         InsetDivider()
         InfoRow(label = "宿主", value = hostVersion)
         InsetDivider()
         InfoRow(label = "作者", value = "。。")
-        InsetDivider()
-        InfoRow(label = "历史版本", value = "查看更新说明和下载", onClick = openHistory)
         if (updateError.isNotBlank()) {
             Text(updateError, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
@@ -687,112 +668,6 @@ internal fun AboutCard(context: Context) {
                 }
             )
         }
-    }
-    if (showHistoryDialog) {
-        WindowDialog(
-            show = true,
-            title = "历史版本",
-            onDismissRequest = { showHistoryDialog = false },
-            content = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 520.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    when {
-                        historyLoading -> Text(
-                            "正在加载历史版本…",
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(vertical = 12.dp)
-                        )
-                        historyError.isNotBlank() -> {
-                            Text(
-                                historyError,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
-                            TextButton("重试", onClick = {
-                                historyLoading = true
-                                historyError = ""
-                                scope.launch {
-                                    val result = withContext(Dispatchers.IO) {
-                                        runCatching { loadGithubModuleHistory() }
-                                    }
-                                    historyLoading = false
-                                    result.onSuccess { historyVersions = it }
-                                        .onFailure { historyError = "加载历史版本失败：${it.message ?: "网络不可用"}" }
-                                }
-                            }, colors = ButtonDefaults.textButtonColorsPrimary())
-                        }
-                        historyVersions.isEmpty() -> Text(
-                            "暂无历史版本",
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(vertical = 12.dp)
-                        )
-                        else -> historyVersions.forEach { version ->
-                            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        buildString {
-                                            append(version.versionName)
-                                            when {
-                                                version.versionCode > 0 -> append("（${version.versionCode}）")
-                                                version.publishedAt.isNotBlank() ->
-                                                    append("（${version.publishedAt.take(10)}）")
-                                            }
-                                            if (version.versionName == BuildConfig.VERSION_NAME) append("  当前版本")
-                                        },
-                                        color = MiuixTheme.colorScheme.onSurface,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 14.sp
-                                    )
-                                    if (version.size > 0) {
-                                        Text(
-                                            formatFileSize(version.size),
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                            fontSize = 12.sp
-                                        )
-                                    }
-                                }
-                                Text(
-                                    version.releaseNotes.ifBlank { "无更新说明" },
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.padding(top = 5.dp)
-                                )
-                                TextButton(
-                                    "下载此版本",
-                                    onClick = {
-                                        if (version.downloadUrl.isNotBlank()) {
-                                            activity?.startActivity(
-                                                Intent(Intent.ACTION_VIEW, Uri.parse(version.downloadUrl))
-                                            )
-                                        }
-                                    },
-                                    colors = ButtonDefaults.textButtonColorsPrimary()
-                                )
-                            }
-                            InsetDivider()
-                        }
-                    }
-                    TextButton("在浏览器打开全部版本", onClick = {
-                        activity?.startActivity(
-                            Intent(
-                                Intent.ACTION_VIEW,
-                                Uri.parse("https://github.com/lucky-cry/Hchat-alt-entry/releases")
-                            )
-                        )
-                    }, colors = ButtonDefaults.textButtonColorsPrimary())
-                }
-            }
-        )
     }
 }
 @Composable
@@ -858,21 +733,9 @@ private fun normalizeReleaseNotes(raw: String): String {
 }
 
 /** Reads the project's public GitHub Releases as the single history source. */
-private fun loadGithubModuleHistory(): List<ModuleVersionHistory> {
-    val apiError = runCatching { loadGithubReleasesApi() }
-    apiError.getOrNull()?.let { return it }
-    // api.github.com 在部分网络环境下会直接返回 403；Releases Atom 公共源无需 API 配额。
-    return runCatching { loadGithubReleasesAtom() }.getOrElse { atomError ->
-        throw IllegalStateException(
-            "${apiError.exceptionOrNull()?.message ?: "GitHub API 不可用"}；" +
-                "备用 Releases 源失败：${atomError.message ?: "网络不可用"}"
-        )
-    }
-}
-
 private fun loadGithubReleasesApi(): List<ModuleVersionHistory> {
     val payload = githubReleasesRequest(
-        "https://api.github.com/repos/lucky-cry/Hchat-alt-entry/releases?per_page=30",
+        "https://api.github.com/repos/$MODULE_GITHUB_REPOSITORY/releases?per_page=30",
         "application/vnd.github+json"
     )
     val releases = JSONArray(payload)
@@ -881,6 +744,9 @@ private fun loadGithubReleasesApi(): List<ModuleVersionHistory> {
             val release = releases.optJSONObject(index) ?: continue
             val tag = release.optString("tag_name").ifBlank { release.optString("name") }
             val versionName = tag.removePrefix("v").ifBlank { release.optString("name") }
+            if (release.optBoolean("draft") || release.optBoolean("prerelease") ||
+                !isCurrentReleaseSeries(versionName)
+            ) continue
             val assets = release.optJSONArray("assets")
             var size = 0L
             var downloadUrl = ""
@@ -910,7 +776,7 @@ private fun loadGithubReleasesApi(): List<ModuleVersionHistory> {
 
 private fun loadGithubReleasesAtom(): List<ModuleVersionHistory> {
     val xml = githubReleasesRequest(
-        "https://github.com/lucky-cry/Hchat-alt-entry/releases.atom",
+        "https://github.com/$MODULE_GITHUB_REPOSITORY/releases.atom",
         "application/atom+xml"
     )
     val entryRegex = Regex("<entry>(.*?)</entry>", setOf(RegexOption.DOT_MATCHES_ALL))
@@ -925,6 +791,7 @@ private fun loadGithubReleasesAtom(): List<ModuleVersionHistory> {
             val pageUrl = linkRegex.find(entry)?.groupValues?.get(1).orEmpty()
             val tag = pageUrl.substringAfterLast('/').ifBlank { "v$title" }
             val versionName = tag.removePrefix("v").ifBlank { title }
+            if (!isCurrentReleaseSeries(versionName)) continue
             val notes = contentRegex.find(entry)?.groupValues?.get(1)
                 ?.let(::normalizeReleaseNotes)
                 .orEmpty()
@@ -945,8 +812,8 @@ private fun loadGithubReleasesAtom(): List<ModuleVersionHistory> {
 
 private fun githubReleaseApkUrl(tag: String, releasePageUrl: String): String {
     if (tag.isNotBlank()) {
-        return "https://github.com/lucky-cry/Hchat-alt-entry/releases/download/" +
-            "$tag/Hchat-release-signed.apk"
+        return "https://github.com/$MODULE_GITHUB_REPOSITORY/releases/download/" +
+            "$tag/Hchat-alt-entry-release-signed.apk"
     }
     return releasePageUrl
 }
@@ -997,13 +864,20 @@ private fun parseModuleVersion(name: String): Triple<Int, Int, Int>? {
     )
 }
 
-/** 比较远端版本与当前版本；语义化版本优先，否则退回 versionCode。 */
+/** 当前日期版本按日期与当日序号比较；旧语义化版本仅用于升级迁移。 */
 internal fun compareModuleVersions(
     remoteName: String,
     remoteCode: Int,
     currentName: String,
     currentCode: Int
 ): Int {
+    val remoteInitial = parseInitialDateVersion(remoteName)
+    val currentInitial = parseInitialDateVersion(currentName)
+    if (remoteInitial != null && currentInitial != null) return remoteInitial.compareTo(currentInitial)
+    // The date-based initial series supersedes the inherited 6.x history. Do not
+    // offer an old semver release as an update after the repository is re-forked.
+    if (currentInitial != null && parseModuleVersion(remoteName) != null) return -1
+    if (remoteInitial != null && parseModuleVersion(currentName) != null) return 1
     val remote = parseModuleVersion(remoteName)
     val current = parseModuleVersion(currentName)
     if (remote != null && current != null) {
@@ -1012,6 +886,22 @@ internal fun compareModuleVersions(
         return remote.third.compareTo(current.third)
     }
     return remoteCode.compareTo(currentCode)
+}
+
+private fun parseInitialDateVersion(name: String): Long? {
+    val value = name.trim()
+    if (!Regex("^\\d{9}$").matches(value)) return null
+    val year = 2000 + value.substring(0, 2).toInt()
+    val month = value.substring(2, 4).toIntOrNull() ?: return null
+    val day = value.substring(4, 6).toIntOrNull() ?: return null
+    if (value.substring(6).toInt() == 0) return null
+    if (runCatching { java.time.LocalDate.of(year, month, day) }.isFailure) return null
+    return value.toLongOrNull()
+}
+
+internal fun isCurrentReleaseSeries(name: String): Boolean {
+    val version = parseInitialDateVersion(name) ?: return false
+    return version >= MODULE_INITIAL_VERSION.toLong()
 }
 
 internal fun ModuleUpdateInfo.isNewerThanCurrent(): Boolean =

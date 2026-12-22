@@ -380,10 +380,12 @@ public class DexFinder {
                 h.Hchat.utils.HLog.e(TAG + " 缓存缺少 AddMsg 类，补解析一次");
                 resolveAddMsgClasses();
                 repaired = true;
-            } else if (addMsgClasses.stream().noneMatch(clazz -> "com.tencent.mm.storage.x7".equals(clazz.getName()))) {
-                // 旧快照可能缓存了非空但已过期的 AddMsg 类；确保 8.0.80 已知入口 x7 在场。
-                h.Hchat.utils.HLog.e(TAG + " 缓存 AddMsg 类缺少 x7，补登记");
-                DexFinderCandidates.addKnownAddMsgClass(classLoader, addMsgClasses, "com.tencent.mm.storage.x7");
+            } else if (!DexFinderCacheValidator.addMsgClassesValid(this)) {
+                // 旧快照可能只保留了同名碰撞类；按 AddMsg 字段形状补解析，
+                // 不再把渠道特有的 storage.x7 当作成功判据。
+                h.Hchat.utils.HLog.e(TAG + " 缓存 AddMsg 类字段形状失配，补解析一次");
+                addMsgClasses.clear();
+                resolveAddMsgClasses();
                 repaired = true;
             }
             if (emojiSendMethod == null || !DexFinderPredicates.isEmojiSendMethod(emojiSendMethod)) {
@@ -567,18 +569,21 @@ public class DexFinder {
             List<MethodData> methods1 = dexKit.findMethod(
                     DexFinderMatchers.methodUsingStrings("dkAddMsg"));
             DexFinderCandidates.collectMethodOwnerClass(classLoader, methods1, addMsgClasses);
+            addMsgClasses.removeIf(clazz -> !AddMsgLocatorSupport.isOwnerClass(clazz));
 
             // 策略2: 搜索 "processAddMsg"
             if (addMsgClasses.isEmpty()) {
                 List<MethodData> methods2 = dexKit.findMethod(
                         DexFinderMatchers.methodUsingStrings("processAddMsg"));
                 DexFinderCandidates.collectMethodOwnerClass(classLoader, methods2, addMsgClasses);
+                addMsgClasses.removeIf(clazz -> !AddMsgLocatorSupport.isOwnerClass(clazz));
             }
 
-            // 8.0.80 已移除 dkAddMsg/processAddMsg 字符串。
-            // MsgInfoStorage.I1(String, MsgInfo) 是实际入库入口，MsgInfo 具备
-            // e/f/h/i/m 等 AddMsg 字段，可作为稳定兜底。
-            DexFinderCandidates.addKnownAddMsgClass(classLoader, addMsgClasses, "com.tencent.mm.storage.x7");
+            // 保留原国内版候选，但 Play 版同名类不能仅凭存在就登记。
+            Class<?> knownStorage = KavaReflector.loadClass("com.tencent.mm.storage.x7", classLoader);
+            if (AddMsgLocatorSupport.isOwnerClass(knownStorage) && !addMsgClasses.contains(knownStorage)) {
+                addMsgClasses.add(knownStorage);
+            }
 
             if (addMsgClasses.isEmpty()) {
                 h.Hchat.utils.HLog.e(TAG + " AddMsg类仍未找到");
@@ -3629,6 +3634,12 @@ public class DexFinder {
         if (!staleCacheGroups.isEmpty()) return false;
         if (cacheLoadAttempted) return false;
         if (!loadCacheAtomically()) return false;
+        if (!staleCacheGroups.isEmpty()) {
+            // 可选分组失效时，loadCache 已清空对应 locator 字段；不能把剩余字段
+            // 当成完整快照标记 resolvedAll，否则后续 resolveAll 会跳过补解析。
+            h.Hchat.utils.HLog.i(TAG + " 快照存在失效分组，交回 resolveAll 补解析: " + staleCacheGroups);
+            return false;
+        }
         // 不能在这里直接把快照标记为完成：旧快照可能缺少关键/可选 locator，
         // 必须先走与 resolveAll 同级的完整性检查；否则后续 resolveAll 会永久跳过修复。
         List<String> repairIssues = DexFinderCacheValidator.repairIssues(this, isPrivateConversationMuteApiReady(), isSendTextLocatorCacheCurrent(), receiveUnionLocatorResolved, openUnionLocatorResolved, networkQueueLocatorResolved);

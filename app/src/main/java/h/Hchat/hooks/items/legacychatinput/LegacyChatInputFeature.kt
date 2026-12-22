@@ -28,13 +28,13 @@ class LegacyChatInputFeature : BaseFeature() {
             logError("读取微信版本失败，旧版输入框 Hook 未安装", it)
             return
         }
-        if (versionCode != LegacyChatInputPolicy.TARGET_VERSION_CODE) return
+        val spec = LegacyChatInputPolicy.specFor(versionCode) ?: return
 
         val classLoader = context.hostClassLoader()
-        val configManagerClass = KavaReflector.loadClass(CONFIG_MANAGER_CLASS, classLoader)
-        val configBaseClass = KavaReflector.loadClass(CONFIG_BASE_CLASS, classLoader)
+        val configManagerClass = KavaReflector.loadClass(spec.configManagerClassName, classLoader)
+        val configBaseClass = KavaReflector.loadClass(spec.configBaseClassName, classLoader)
         val inputBarConfigClass = KavaReflector.loadClass(
-            LegacyChatInputPolicy.INPUT_BAR_CONFIG_CLASS_NAME,
+            spec.inputBarConfigClassName,
             classLoader
         )
         if (configManagerClass == null || configBaseClass == null || inputBarConfigClass == null) {
@@ -48,7 +48,7 @@ class LegacyChatInputFeature : BaseFeature() {
 
         val readMethods = runCatching {
             KavaReflector.declaredMethods(configManagerClass).filter { method ->
-                method.name == CONFIG_READ_METHOD &&
+                method.name == spec.configReadMethod &&
                     method.returnType == Integer.TYPE &&
                     method.parameterTypes.contentEquals(arrayOf(configBaseClass))
             }
@@ -59,7 +59,7 @@ class LegacyChatInputFeature : BaseFeature() {
         val readMethod = readMethods.singleOrNull() ?: run {
             logError(
                 "微信输入栏配置读取方法不唯一或不存在: " +
-                    "$CONFIG_MANAGER_CLASS#$CONFIG_READ_METHOD(${configBaseClass.name}):int",
+                    "${spec.configManagerClassName}#${spec.configReadMethod}(${configBaseClass.name}):int",
                 null
             )
             return
@@ -93,19 +93,47 @@ class LegacyChatInputFeature : BaseFeature() {
         const val ID = "restore_legacy_chat_input"
 
         private const val WECHAT_PACKAGE_PREFIX = "com.tencent.mm"
-        private const val CONFIG_MANAGER_CLASS = "tc2.e"
-        private const val CONFIG_BASE_CLASS = "ee5.e"
-        private const val CONFIG_READ_METHOD = "c"
     }
 }
 
 internal object LegacyChatInputPolicy {
     const val TARGET_VERSION_CODE = 3220
+    const val PLAY_VERSION_CODE = 3204
     const val INPUT_BAR_CONFIG_CLASS_NAME =
         "com.tencent.mm.repairer.config.chatting.RepairerConfigInputBarVoiceInput"
 
+    private const val LEGACY_CONFIG_MANAGER_CLASS = "tc2.e"
+    private const val LEGACY_CONFIG_BASE_CLASS = "ee5.e"
+    private const val PLAY_CONFIG_MANAGER_CLASS = "wd2.e"
+    private const val PLAY_CONFIG_BASE_CLASS = "jf5.e"
+
+    data class Spec(
+        val configManagerClassName: String,
+        val configBaseClassName: String,
+        val inputBarConfigClassName: String,
+        val configReadMethod: String
+    )
+
+    private val legacySpec = Spec(
+        LEGACY_CONFIG_MANAGER_CLASS,
+        LEGACY_CONFIG_BASE_CLASS,
+        INPUT_BAR_CONFIG_CLASS_NAME,
+        "c"
+    )
+    private val playSpec = Spec(
+        PLAY_CONFIG_MANAGER_CLASS,
+        PLAY_CONFIG_BASE_CLASS,
+        INPUT_BAR_CONFIG_CLASS_NAME,
+        "c"
+    )
+
+    fun specFor(versionCode: Int): Spec? = when (versionCode) {
+        TARGET_VERSION_CODE -> legacySpec
+        PLAY_VERSION_CODE -> playSpec
+        else -> null
+    }
+
     fun shouldForceLegacy(enabled: Boolean, versionCode: Int, configClassName: String): Boolean =
         enabled &&
-            versionCode == TARGET_VERSION_CODE &&
-            configClassName == INPUT_BAR_CONFIG_CLASS_NAME
+            specFor(versionCode)?.inputBarConfigClassName == configClassName
 }

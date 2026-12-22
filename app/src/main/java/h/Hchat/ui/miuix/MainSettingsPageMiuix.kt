@@ -782,8 +782,6 @@ internal fun MainSettingsPage(
                         item { SmallTitle(modifier = Modifier.padding(top = 10.dp), text = "关于") }
                         item { AboutCard(context) }
                         item { UpdateEntryCard(context) }
-                        item { SmallTitle(modifier = Modifier.padding(top = 10.dp), text = "帮助与反馈") }
-                        item { HelpEntryCard(context) }
                         item { SmallTitle(modifier = Modifier.padding(top = 10.dp), text = "配置") }
                         item {
                             ConfigBackupCard(

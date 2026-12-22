@@ -2,6 +2,8 @@
 
 本文件汇总当前**未完成/未验证**的事项，避免“改完就忘”。修复后请同步更新本文件与相关排查文档。
 
+> 当前新 fork 初始版为 `261223001 / 100`，目标 Play 微信 8.0.80 / 3204，尚无真机验证。下表 6.x 发布记录是上游历史，不能视为本 fork 已发布或已验证结论。使用说明/反馈与旧模块历史 UI 已移除；本 fork 更新源为 `YooShare/Hchat-alt-entry` 的日期版本。
+
 更新时间：2026-12-04（6.7.0 已验证）
 
 | 事项 | 状态 | 说明 / 下一步 | 相关文档 |
@@ -14,7 +16,6 @@
 | 进退群提示时间 | 已验证（6.7.0） | 只插入一条系统提示，时间行交给微信原生渲染，不再有额外可点击“时间”消息 | `docs/DEBUGGING.md` §4.9 |
 | 聊天工具栏 | 已验证（6.7.0） | 工具条注入/点击转发/快捷回复已随 6.7.0 验证通过；6.6.8 日志里的面板抓取告警不再跟进 | `docs/DEBUGGING.md` §4.11 |
 | 模块更新提示 | 已改为 GitHub Releases | 原服务端 `/v1/module/update` 是原作者服务器，长期未维护（2026-12 仍返回 6.0.1/544），客户端已移除服务端更新检测，只读 GitHub Releases 并按语义化版本比较。旧版本（≤6.7.1）仍需要安装带此修复的版本才能收到后续更新。 | `docs/DEBUGGING.md` §4.9 |
-| 首次使用说明/反馈弹窗 | 已验证（6.7.0） | 同意协议后首次进设置弹一次；关于页可重新打开 | `docs/DEBUGGING.md` §4.9 |
 | 本地第 121–140 轮改动 | 已验证编译/单测 | 第 140 轮批量点：本地 `testDebugUnitTest` BUILD SUCCESSFUL（96 文件 / 490 用例），推送 `8b0c816` 后 CI test.294 success（含发布流程统一、日志分析记录、发布门禁增强）；设备行为仍需按下表逐项验证 | `docs/MAINTAINABILITY.md` 批量推送流程 |
 | 正式版发布 | **v6.7.9 已发布（2026-12-08）**，v6.7.8（2026-12-07）已验证 | 发布规则：标签名即版本、一个发布一个版本、更新内容只写功能层面；下次发布走 `git push origin vX.Y.Z` 标签触发 | `README.md`、`AGENTS.md` |
 | 微信 8.0.81（3240）适配 | 部分已验证（2026-12-16） | 新功能「会话列表 使用 RecyclerView」在 8.0.81 实测：开关默认关闭；开启写入 `clicfg_conv_recycler_view=1` 并重启后首页 View Hierarchy 为 `com.tencent.mm.ui.conversation.recycler.ConversationRecyclerView`；关闭写 0 并重启恢复 `ConversationListView`。其余 Hchat 功能在 8.0.81 上未逐项验证 | `docs/FEATURE_FRAMEWORK.md` |
